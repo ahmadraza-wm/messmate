@@ -10,7 +10,11 @@ export async function PUT(request: Request, context: Context) {
   const data = await readData(); const index = await getIndex(context); const body = await request.json() as Transaction;
   if (!data.transactions[index]) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
   if (!body.date || !body.description?.trim() || !Array.isArray(body.alloc) || body.alloc.length !== data.employees.length || body.alloc.some(value => !Number.isFinite(Number(value)))) return NextResponse.json({ error: 'Invalid transaction' }, { status: 400 });
-  data.transactions[index] = { date: body.date, description: body.description.trim(), mess: Number(body.mess) || 0, expense: Number(body.expense) || 0, alloc: body.alloc.map(Number) };
+  const kind = body.kind === 'deposit' ? 'deposit' : body.kind;
+  const alloc = body.alloc.map(Number);
+  if (kind === 'deposit') alloc.forEach((value, employeeIndex) => { alloc[employeeIndex] = -Math.abs(value || 0); });
+  const depositAmount = alloc.reduce((sum, value) => sum + Math.abs(value), 0);
+  data.transactions[index] = { date: body.date, description: body.description.trim(), mess: kind === 'deposit' ? Math.abs(Number(body.mess) || 0) || depositAmount : Number(body.mess) || 0, expense: Number(body.expense) || 0, alloc, kind };
   await writeData(data); return NextResponse.json(data.transactions[index]);
 }
 export async function DELETE(_request: Request, context: Context) {
