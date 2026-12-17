@@ -111,13 +111,19 @@ export async function removeEmployeeSignup(username: string) {
   if (account.approved) return { error: 'This employee is active. Remove the employee from Employee Accounts instead.' };
   await writeUsers(users.filter(user => user.username !== username)); return { ok: true as const };
 }
-export async function renameEmployeeProfile(previousName: string, name: string, email?: string) {
+export async function renameEmployeeProfile(previousName: string, name: string, email?: string, newPassword?: string, username?: string) {
   const users = await readUsers(); const account = users.find(user => user.role === 'employee' && user.employeeName === previousName);
   if (!account) return { ok: true as const };
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Enter a valid email address.' };
+  if (newPassword && (newPassword.length < 8 || newPassword.length > 128)) return { error: 'New employee password must be 8–128 characters.' };
+  const nextUsername = username?.trim() || account.username;
+  if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(nextUsername)) return { error: 'Username must be 3–32 characters and use only letters, numbers, dots, dashes, or underscores.' };
   const nextEmail = email?.trim().toLowerCase() || account.email;
+  if (users.some(user => user.username !== account.username && user.username.toLowerCase() === nextUsername.toLowerCase())) return { error: 'That username is already in use.' };
   if (users.some(user => user.username !== account.username && user.email.toLowerCase() === nextEmail.toLowerCase())) return { error: 'That email is already registered.' };
-  account.name = name; account.employeeName = name; account.email = nextEmail; await writeUsers(users); return { ok: true as const };
+  account.name = name; account.employeeName = name; account.email = nextEmail; account.username = nextUsername;
+  if (newPassword) { account.salt = randomBytes(16).toString('hex'); account.hash = hashPassword(newPassword, account.salt); }
+  await writeUsers(users); return { ok: true as const };
 }
 export async function removeEmployeeProfile(employeeName: string) {
   const users = await readUsers(); await writeUsers(users.filter(user => !(user.role === 'employee' && user.employeeName === employeeName)));
