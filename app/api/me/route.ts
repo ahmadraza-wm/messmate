@@ -11,7 +11,10 @@ export async function GET() {
   if (index < 0) return NextResponse.json({ error: 'Member record is not available. Contact your admin.' }, { status: 404 });
   if (data.inactiveEmployees?.some(name => name.toLowerCase() === user.employeeName?.toLowerCase())) return NextResponse.json({ error: 'This account is inactive. Contact your admin.' }, { status: 403 });
   const transactions = data.transactions.filter(tx => Number(tx.alloc[index]) !== 0).map(tx => ({ date: tx.date, description: tx.description, amount: Number(tx.alloc[index]) || 0 }));
+  const memberBalances = data.employees.map((_, employeeIndex) => data.transactions.reduce((sum, tx) => sum + (Number(tx.alloc[employeeIndex]) || 0), 0));
+  const messCredits = memberBalances.reduce((sum, amount) => sum + Math.max(-amount, 0), 0);
+  const messDues = memberBalances.reduce((sum, amount) => sum + Math.max(amount, 0), 0);
   const duties = data.duties.filter(duty => duty.name === user.employeeName && (!duty.type || duty.type === 'duty'));
   const paymentReceipts = (data.paymentReceipts ?? []).filter(receipt => receipt.employeeName.toLowerCase() === user.employeeName?.toLowerCase()).map(({ image: _image, ...receipt }) => receipt);
-  return NextResponse.json({ profile: { name: user.name, email: user.email }, balance: transactions.reduce((sum, tx) => sum + tx.amount, 0), transactions, duties, paymentDetails: data.paymentDetails, paymentReceipts });
+  return NextResponse.json({ profile: { name: user.name, email: user.email }, balance: transactions.reduce((sum, tx) => sum + tx.amount, 0), messCredits, messAvailableBalance: messCredits - messDues, transactions, duties, paymentDetails: data.paymentDetails, paymentReceipts });
 }
