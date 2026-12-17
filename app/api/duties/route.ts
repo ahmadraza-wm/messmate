@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { readData, writeData } from '@/lib/store';
 import { isAdmin } from '@/lib/auth';
+import { currentDutyCycle } from '@/lib/duty-calendar';
 
 export const runtime = 'nodejs';
 const eventTypes = ['duty', 'holiday', 'public-holiday', 'leave', 'other'];
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   if (type === 'duty' && !data.employees.includes(suppliedName)) return NextResponse.json({ error: 'Choose a member from Employee Accounts' }, { status: 400 });
   const name = suppliedName || 'Office';
   const day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
-  const duty = { date, day, name, type, note: body.note?.trim() ?? '', status: type === 'duty' ? '❌ Pending' : 'Scheduled' };
+  const duty = { date, day, name, type, note: body.note?.trim() ?? '', status: type === 'duty' ? '❌ Pending' : 'Scheduled', cycle: type === 'duty' ? currentDutyCycle(data.duties) : undefined };
   data.duties.push(duty);
   await writeData(data);
   return NextResponse.json(duty, { status: 201 });

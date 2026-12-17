@@ -13,23 +13,39 @@ const usersPath = path.join(dataDir, 'users.json');
 const cookieName = 'messmate_session';
 const secret = process.env.MESSMATE_SESSION_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'messmate-local-development-secret-change-before-deploy');
 
-async function readUsers(): Promise<Account[]> {
-  assertStorageConfigured();
-  if (hasDatabase()) {
-    const stored = await getStoredJson<Account[]>('messmate:users');
-    if (stored) return stored;
-    await setStoredJson('messmate:users', []);
-    return [];
-  }
-  try { return JSON.parse(await fs.readFile(usersPath, 'utf8')) as Account[]; }
-  catch { await fs.mkdir(path.dirname(usersPath), { recursive: true }); await fs.writeFile(usersPath, '[]\n'); return []; }
-}
 async function writeUsers(users: Account[]) {
   assertStorageConfigured();
   if (hasDatabase()) { await setStoredJson('messmate:users', users); return; }
   await fs.mkdir(path.dirname(usersPath), { recursive: true }); await fs.writeFile(usersPath, JSON.stringify(users, null, 2));
 }
 function hashPassword(password: string, salt: string) { return pbkdf2Sync(password, salt, 180000, 64, 'sha512').toString('hex'); }
+async function bootstrapAdminIfConfigured(users: Account[]) {
+  if (users.length) return users;
+  const username = process.env.MESSMATE_ADMIN_USERNAME?.trim() ?? '';
+  const email = process.env.MESSMATE_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
+  const name = process.env.MESSMATE_ADMIN_NAME?.trim() ?? '';
+  const password = process.env.MESSMATE_ADMIN_PASSWORD ?? '';
+  if (!validIdentity(username, email, password) || !name || name.length > 80) return users;
+  const salt = randomBytes(16).toString('hex');
+  const account: Account = { username, email, name, role: 'admin', approved: true, salt, hash: hashPassword(password, salt) };
+  await writeUsers([account]);
+  return [account];
+}
+async function readUsers(): Promise<Account[]> {
+  assertStorageConfigured();
+  if (hasDatabase()) {
+    const stored = await getStoredJson<Account[]>('messmate:users');
+    const users = await bootstrapAdminIfConfigured(stored ?? []);
+    if (!stored && !users.length) await setStoredJson('messmate:users', []);
+    return users;
+  }
+  let users: Account[]; let needsInitialization = false;
+  try { users = JSON.parse(await fs.readFile(usersPath, 'utf8')) as Account[]; }
+  catch { users = []; needsInitialization = true; }
+  const bootstrapped = await bootstrapAdminIfConfigured(users);
+  if (!bootstrapped.length && needsInitialization) { await fs.mkdir(path.dirname(usersPath), { recursive: true }); await fs.writeFile(usersPath, '[]\n'); }
+  return bootstrapped;
+}
 function signature(value: string) {
   if (!secret) throw new Error('Set MESSMATE_SESSION_SECRET in Vercel before signing in.');
   return createHmac('sha256', secret).update(value).digest('hex');
