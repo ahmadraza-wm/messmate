@@ -1,0 +1,28 @@
+import { NextResponse } from 'next/server';
+import { readData, writeData } from '@/lib/store';
+import { isAdmin } from '@/lib/auth';
+
+export const runtime = 'nodejs';
+const eventTypes = ['duty', 'holiday', 'public-holiday', 'leave', 'other'];
+
+export async function POST(request: Request) {
+  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  const body = await request.json() as { date?: string; name?: string; type?: string; note?: string };
+  const date = body.date?.trim();
+  const suppliedName = body.name?.trim() ?? '';
+  const type = body.type ?? 'duty';
+  const parsedDate = date ? new Date(`${date}T00:00:00Z`) : null;
+  const validDate = Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date) && parsedDate && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === date);
+  if (!validDate || !eventTypes.includes(type) || (type === 'duty' && !suppliedName)) {
+    return NextResponse.json({ error: 'Date, member, and a valid event type are required' }, { status: 400 });
+  }
+
+  const data = await readData();
+  if (type === 'duty' && !data.employees.includes(suppliedName)) return NextResponse.json({ error: 'Choose a member from Employee Accounts' }, { status: 400 });
+  const name = suppliedName || 'Office';
+  const day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  const duty = { date, day, name, type, note: body.note?.trim() ?? '', status: type === 'duty' ? '❌ Pending' : 'Scheduled' };
+  data.duties.push(duty);
+  await writeData(data);
+  return NextResponse.json(duty, { status: 201 });
+}

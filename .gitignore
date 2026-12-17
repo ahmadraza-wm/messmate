@@ -1,0 +1,23 @@
+# Dependencies
+/node_modules/
+
+# Next.js output
+/.next/
+/out/
+/build/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Local persisted data (seed.json remains tracked)
+/data/mess.json
+/data/users.json
+
+# Logs and OS/editor files
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+*.tsbuildinfo
