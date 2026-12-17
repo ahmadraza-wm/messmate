@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/auth';
-import { migrateSeedIntoEmptyWorkspace } from '@/lib/store';
+import { migrateSeedIntoWorkspace } from '@/lib/store';
 
 export const runtime = 'nodejs';
 
 export async function POST() {
   if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   try {
-    const result = await migrateSeedIntoEmptyWorkspace();
-    if (!result.imported) return NextResponse.json({ ...result, message: 'Workspace already contains data. Seed was not imported.' }, { status: 409 });
-    return NextResponse.json({ ...result, message: 'December ledger and duty roster imported.' });
+    const result = await migrateSeedIntoWorkspace();
+    if ('reason' in result) return NextResponse.json({ imported: false, message: 'The spreadsheet migration has already completed.' });
+    return NextResponse.json({ imported: true, addedEmployees: result.addedEmployees, addedTransactions: result.addedTransactions, addedDuties: result.addedDuties, message: `Spreadsheet merge complete: ${result.addedEmployees} employees, ${result.addedTransactions} transactions, and ${result.addedDuties} duties added.` });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Seed migration failed.';
     return NextResponse.json({ error: message }, { status: 500 });
