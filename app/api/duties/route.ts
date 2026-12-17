@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   }
 
   const data = await readData();
-  if (type === 'duty' && !data.employees.includes(suppliedName)) return NextResponse.json({ error: 'Choose a member from Employee Accounts' }, { status: 400 });
+  if (type === 'duty' && !data.employees.includes(suppliedName)) return NextResponse.json({ error: 'Choose a member from Member Accounts' }, { status: 400 });
   const name = suppliedName || 'Office';
   const day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   const duty = { date, day, name, type, note: body.note?.trim() ?? '', status: type === 'duty' ? '❌ Pending' : 'Scheduled', cycle: type === 'duty' ? currentDutyCycle(data.duties) : undefined };

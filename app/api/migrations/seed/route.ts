@@ -9,7 +9,7 @@ export async function POST() {
   try {
     const result = await migrateSeedIntoWorkspace();
     if ('reason' in result) return NextResponse.json({ imported: false, message: 'The spreadsheet migration has already completed.' });
-    return NextResponse.json({ imported: true, addedEmployees: result.addedEmployees, addedTransactions: result.addedTransactions, addedDuties: result.addedDuties, message: `Spreadsheet merge complete: ${result.addedEmployees} employees, ${result.addedTransactions} transactions, and ${result.addedDuties} duties added.` });
+    return NextResponse.json({ imported: true, addedEmployees: result.addedEmployees, addedTransactions: result.addedTransactions, addedDuties: result.addedDuties, message: `Spreadsheet merge complete: ${result.addedEmployees} members, ${result.addedTransactions} transactions, and ${result.addedDuties} duties added.` });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Seed migration failed.';
     return NextResponse.json({ error: message }, { status: 500 });

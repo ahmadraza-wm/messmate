@@ -4,7 +4,9 @@ import { assertStorageConfigured, getStoredJson, hasDatabase, setStoredJson } fr
 
 export type Transaction = { date: string; description: string; mess: number; expense: number; alloc: number[]; kind?: string };
 export type Duty = { date?: string; day: string; name: string; status: string; type?: string; note?: string; cycle?: number };
-export type MessData = { employees: string[]; transactions: Transaction[]; duties: Duty[] };
+export type PaymentDetails = { bankName?: string; accountTitle?: string; accountNumber?: string; iban?: string; instructions?: string; qrCode?: string };
+export type PaymentReceipt = { id: string; employeeName: string; amount: number; paymentDate: string; image: string; submittedAt: string; status: 'pending' | 'verified' | 'rejected'; verifiedAt?: string; transactionDate?: string };
+export type MessData = { employees: string[]; transactions: Transaction[]; duties: Duty[]; inactiveEmployees?: string[]; paymentDetails?: PaymentDetails; paymentReceipts?: PaymentReceipt[] };
 const dataDir = process.env.MESSMATE_DATA_DIR || path.join(process.cwd(), 'data');
 const dataPath = path.join(dataDir, 'mess.json');
 const seedPath = path.join(process.cwd(), 'data', 'seed.json');
@@ -12,7 +14,7 @@ const seedImportKey = 'messmate:migration:december-sheet-v3';
 const localSeedMarker = path.join(dataDir, '.december-sheet-v3-imported');
 
 function normalizeWorkspace(data: Partial<MessData> | null | undefined): MessData {
-  return { employees: Array.isArray(data?.employees) ? data.employees : [], transactions: Array.isArray(data?.transactions) ? data.transactions : [], duties: Array.isArray(data?.duties) ? data.duties : [] };
+  return { employees: Array.isArray(data?.employees) ? data.employees : [], transactions: Array.isArray(data?.transactions) ? data.transactions : [], duties: Array.isArray(data?.duties) ? data.duties : [], inactiveEmployees: Array.isArray(data?.inactiveEmployees) ? data.inactiveEmployees : [], paymentDetails: data?.paymentDetails && typeof data.paymentDetails === 'object' ? data.paymentDetails : undefined, paymentReceipts: Array.isArray(data?.paymentReceipts) ? data.paymentReceipts : [] };
 }
 function hasSeedData(data: MessData) { return Boolean(data.employees.length || data.transactions.length || data.duties.length); }
 function employeeKey(name: string) { return name.trim().toLocaleLowerCase(); }
@@ -68,7 +70,8 @@ function mergeSeedData(currentData: MessData, seedData: MessData) {
   }
   duties.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
 
-  const merged = { employees, transactions, duties };
+  const inactiveEmployees = employees.filter(name => current.inactiveEmployees?.some(inactive => employeeKey(inactive) === employeeKey(name)));
+  const merged = { employees, transactions, duties, inactiveEmployees, paymentDetails: current.paymentDetails, paymentReceipts: current.paymentReceipts };
   normalizeDepositRows(merged);
   return { data: merged, addedEmployees: employees.length - current.employees.length, addedTransactions, addedDuties };
 }

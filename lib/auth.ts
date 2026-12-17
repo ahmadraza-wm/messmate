@@ -71,32 +71,36 @@ export async function createEmployeeAccount(details: { username: string; email: 
   const name = details.name.trim(); const email = details.email.trim().toLowerCase();
   if (!validIdentity(details.username, email, details.password) || !name || name.length > 80) return { error: 'Enter your full name, a valid email, a 3–32 character username, and a password of at least 8 characters.' };
   const users = await readUsers();
-  if (!users.some(user => user.role === 'admin')) return { error: 'The admin workspace must be set up before employees can register.' };
-  if (users.some(user => user.role === 'employee' && user.name.toLowerCase() === name.toLowerCase())) return { error: 'An employee account already exists for that name. Ask the admin for help.' };
+  if (!users.some(user => user.role === 'admin')) return { error: 'The admin workspace must be set up before members can register.' };
+  if (users.some(user => user.role === 'employee' && user.name.toLowerCase() === name.toLowerCase())) return { error: 'A member account already exists for that name. Ask the admin for help.' };
   return addAccount({ ...details, name, email, role: 'employee' });
 }
 export async function createManagedEmployeeAccount(details: { username: string; email: string; name: string; password: string }) {
   const name = details.name.trim(); const email = details.email.trim().toLowerCase();
   if (!validIdentity(details.username, email, details.password) || !name || name.length > 80) return { error: 'Enter a full name, valid email, username, and password of at least 8 characters.' };
   const users = await readUsers();
-  if (users.some(user => user.role === 'employee' && user.name.toLowerCase() === name.toLowerCase())) return { error: 'An employee login already exists for that name.' };
+  if (users.some(user => user.role === 'employee' && user.name.toLowerCase() === name.toLowerCase())) return { error: 'A member login already exists for that name.' };
   const data = await readData(); const existingName = data.employees.find(employee => employee.toLowerCase() === name.toLowerCase());
   const result = await addAccount({ ...details, name, email, role: 'employee', employeeName: existingName ?? name, approved: true });
   if ('account' in result && !existingName) { data.employees.push(name); data.transactions = data.transactions.map(transaction => ({ ...transaction, alloc: [...transaction.alloc, 0] })); await writeData(data); }
   return result;
 }
-export async function verifyAccount(username: string, password: string, role: AccountRole): Promise<SessionUser | 'pending' | null> {
+export async function verifyAccount(username: string, password: string, role: AccountRole): Promise<SessionUser | 'pending' | 'inactive' | null> {
   const user = (await readUsers()).find(item => item.username.toLowerCase() === username.toLowerCase() && item.role === role);
   if (!user) return null;
   const expected = Buffer.from(user.hash, 'hex'); const actual = Buffer.from(hashPassword(password, user.salt), 'hex');
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
   if (role === 'employee' && !user.approved) return 'pending';
+  if (role === 'employee' && user.employeeName) {
+    const data = await readData();
+    if (data.inactiveEmployees?.some(name => name.toLowerCase() === user.employeeName?.toLowerCase())) return 'inactive';
+  }
   return publicAccount(user);
 }
 export async function employeeProfiles() { return (await readUsers()).filter(user => user.role === 'employee').map(publicAccount); }
 export async function approveEmployee(username: string) {
   const users = await readUsers(); const account = users.find(user => user.role === 'employee' && user.username === username);
-  if (!account) return { error: 'Employee signup not found.' };
+  if (!account) return { error: 'Member signup not found.' };
   if (account.approved && account.employeeName) return { account: publicAccount(account) };
   const data = await readData(); const existingName = data.employees.find(employee => employee.toLowerCase() === account.name.toLowerCase());
   const employeeName = existingName ?? account.name;
@@ -107,15 +111,15 @@ export async function approveEmployee(username: string) {
 }
 export async function removeEmployeeSignup(username: string) {
   const users = await readUsers(); const account = users.find(user => user.role === 'employee' && user.username === username);
-  if (!account) return { error: 'Employee signup not found.' };
-  if (account.approved) return { error: 'This employee is active. Remove the employee from Employee Accounts instead.' };
+  if (!account) return { error: 'Member signup not found.' };
+  if (account.approved) return { error: 'This member is active. Remove the member from Member Accounts instead.' };
   await writeUsers(users.filter(user => user.username !== username)); return { ok: true as const };
 }
 export async function renameEmployeeProfile(previousName: string, name: string, email?: string, newPassword?: string, username?: string) {
   const users = await readUsers(); const account = users.find(user => user.role === 'employee' && user.employeeName === previousName);
   if (!account) return { ok: true as const };
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Enter a valid email address.' };
-  if (newPassword && (newPassword.length < 8 || newPassword.length > 128)) return { error: 'New employee password must be 8–128 characters.' };
+  if (newPassword && (newPassword.length < 8 || newPassword.length > 128)) return { error: 'New member password must be 8–128 characters.' };
   const nextUsername = username?.trim() || account.username;
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(nextUsername)) return { error: 'Username must be 3–32 characters and use only letters, numbers, dots, dashes, or underscores.' };
   const nextEmail = email?.trim().toLowerCase() || account.email;
