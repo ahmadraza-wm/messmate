@@ -17,7 +17,7 @@ const escDate = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateStrin
 const currentMonth = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`; };
 const monthOptions = Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1).padStart(2, '0'), label: new Date(2020, index, 1).toLocaleString('en', { month: 'long' }) }));
 type AdminData = MessData & { employeeProfiles: SessionUser[] };
-type EmployeeView = { profile: { name: string; email: string }; balance: number; messCredits: number; messAvailableBalance: number; transactions: { date: string; description: string; amount: number }[]; duties: { date?: string; day: string; name: string; status: string; note?: string }[]; paymentDetails?: PaymentDetails; paymentReceipts: Omit<PaymentReceipt, 'image'>[] };
+type EmployeeView = { profile: { name: string; email: string }; balance: number; transactions: { date: string; description: string; amount: number }[]; duties: { date?: string; day: string; name: string; status: string; note?: string }[]; paymentDetails?: PaymentDetails; paymentReceipts: Omit<PaymentReceipt, 'image'>[] };
 type AuthMode = 'choose' | 'admin-login' | 'employee-login' | 'admin-setup';
 type Theme = 'light' | 'dark';
 
@@ -348,8 +348,6 @@ function EmployeePortal({ user, data, onLogout, onRefresh, theme, onToggleTheme 
     </div>
     <div className="employee-stats">
       <div className="stat-card"><div className="stat-top"><span>My account balance</span><i>＄</i></div><strong className={balance > 0 ? 'negative' : 'positive'}>{money(Math.abs(balance))}</strong><small>{balance < 0 ? 'Credit available' : balance > 0 ? 'Amount due' : 'Settled'}</small></div>
-      <div className="stat-card"><div className="stat-top"><span>Overall mess credits</span><i>＋</i></div><strong>{money(data.messCredits)}</strong><small>Credit remaining across all members</small></div>
-      <div className="stat-card"><div className="stat-top"><span>Available mess balance</span><i>▣</i></div><strong className={data.messAvailableBalance < 0 ? 'negative' : 'positive'}>{signed(data.messAvailableBalance)}</strong><small>Overall credits after member dues</small></div>
       <div className="stat-card"><div className="stat-top"><span>My transactions</span><i>▤</i></div><strong>{transactions.length}</strong><small>Entries in selected period</small></div>
       <div className="stat-card"><div className="stat-top"><span>Assigned duties</span><i>☷</i></div><strong>{duties.length}</strong><small>Duties in selected period</small></div>
     </div>
