@@ -38,7 +38,7 @@ The Postgres table stores the workspace and account records as JSONB. Vercel dep
 
 ## Initial workspace import
 
-`data/seed.json` contains the imported December ledger and mess duty roster. On first data access, the app imports this seed once if the workspace is empty. A populated workspace is left intact, and a migration marker prevents an intentionally cleared workspace from being reseeded later. The spreadsheet includes employee names and account entries, but no email addresses or login passwords; create employee logins from **Employee Accounts → Add employee** using the existing employee name.
+`data/seed.json` contains the imported December ledger and mess duty roster. On first data access, the app imports this seed once if the workspace is empty. A populated workspace is left intact, and a migration marker prevents an intentionally cleared workspace from being reseeded later. If automatic import did not run, sign in as admin and use **Settings → Run seed import**. The spreadsheet includes employee names and account entries, but no email addresses or login passwords; create employee logins from **Employee Accounts → Create login** using the existing employee name.
 
 The first admin can be created in the setup screen. To create it automatically on initial deployment, set `MESSMATE_ADMIN_NAME`, `MESSMATE_ADMIN_EMAIL`, `MESSMATE_ADMIN_USERNAME`, and a unique `MESSMATE_ADMIN_PASSWORD` (at least 8 characters). The password is stored as a salted hash. Without all four values, the normal setup screen remains available.
 

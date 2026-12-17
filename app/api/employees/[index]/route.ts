@@ -21,10 +21,10 @@ export async function DELETE(_request: Request, context: Context) {
   if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const data = await readData(); const index = await getIndex(context);
   if (!data.employees[index]) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
-  if (data.transactions.some(transaction => Number(transaction.alloc[index]) !== 0)) return NextResponse.json({ error: 'This employee has ledger history. Clear or reassign their transaction allocations before removing the account.' }, { status: 409 });
-  if (data.duties.some(duty => duty.name === data.employees[index] && (!duty.type || duty.type === 'duty'))) return NextResponse.json({ error: 'Remove or reassign this employee’s duties first.' }, { status: 409 });
   const employeeName = data.employees[index];
-  data.employees.splice(index, 1); data.transactions = data.transactions.map(tx => ({ ...tx, alloc: tx.alloc.filter((_, i) => i !== index) }));
+  data.employees.splice(index, 1);
+  data.transactions = data.transactions.map(tx => ({ ...tx, alloc: tx.alloc.filter((_, i) => i !== index) }));
+  data.duties = data.duties.filter(duty => duty.name !== employeeName);
   await removeEmployeeProfile(employeeName);
   await writeData(data); return NextResponse.json({ ok: true });
 }

@@ -8,9 +8,12 @@ export type MessData = { employees: string[]; transactions: Transaction[]; dutie
 const dataDir = process.env.MESSMATE_DATA_DIR || path.join(process.cwd(), 'data');
 const dataPath = path.join(dataDir, 'mess.json');
 const seedPath = path.join(process.cwd(), 'data', 'seed.json');
-const seedImportKey = 'messmate:migration:december-sheet-v1';
+const seedImportKey = 'messmate:migration:december-sheet-v2';
 const localSeedMarker = path.join(dataDir, '.december-sheet-v1-imported');
 
+function normalizeWorkspace(data: Partial<MessData> | null | undefined): MessData {
+  return { employees: Array.isArray(data?.employees) ? data.employees : [], transactions: Array.isArray(data?.transactions) ? data.transactions : [], duties: Array.isArray(data?.duties) ? data.duties : [] };
+}
 function isEmptyWorkspace(data: MessData) { return !data.employees.length && !data.transactions.length && !data.duties.length; }
 function hasSeedData(data: MessData) { return Boolean(data.employees.length || data.transactions.length || data.duties.length); }
 async function readSeed(): Promise<MessData> {
@@ -36,7 +39,8 @@ function normalizeDepositRows(data: MessData) {
 export async function readData(): Promise<MessData> {
   assertStorageConfigured();
   if (hasDatabase()) {
-    const stored = await getStoredJson<MessData>('messmate:workspace');
+    const storedValue = await getStoredJson<Partial<MessData>>('messmate:workspace');
+    const stored = storedValue ? normalizeWorkspace(storedValue) : null;
     const migrated = await getStoredJson<boolean>(seedImportKey);
     if (stored) {
       if (!migrated) {
@@ -80,4 +84,26 @@ export async function writeData(data: MessData) {
   if (hasDatabase()) { await setStoredJson('messmate:workspace', data); return; }
   await fs.mkdir(path.dirname(dataPath), { recursive: true });
   await fs.writeFile(dataPath, JSON.stringify(data, null, 2));
+}
+
+export async function migrateSeedIntoEmptyWorkspace() {
+  assertStorageConfigured();
+  const current = hasDatabase()
+    ? normalizeWorkspace(await getStoredJson<Partial<MessData>>('messmate:workspace'))
+    : await readLocalWorkspace();
+  if (!isEmptyWorkspace(current)) return { imported: false, reason: 'workspace-not-empty' as const };
+  const seed = await readSeed();
+  if (!hasSeedData(seed)) throw new Error('The bundled seed file contains no data.');
+  await writeData(seed);
+  if (hasDatabase()) await setStoredJson(seedImportKey, true);
+  else {
+    await fs.mkdir(path.dirname(localSeedMarker), { recursive: true });
+    await fs.writeFile(localSeedMarker, 'imported\n');
+  }
+  return { imported: true, employees: seed.employees.length, transactions: seed.transactions.length, duties: seed.duties.length };
+}
+
+async function readLocalWorkspace(): Promise<MessData> {
+  try { return normalizeWorkspace(JSON.parse(await fs.readFile(dataPath, 'utf8')) as Partial<MessData>); }
+  catch { return { employees: [], transactions: [], duties: [] }; }
 }
