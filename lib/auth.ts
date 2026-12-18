@@ -182,6 +182,13 @@ export async function currentUser(): Promise<SessionUser | null> {
     if (session.expires !== undefined && session.expires <= Date.now()) return null;
     const user = (await readUsers()).find(account => account.username === session.username);
     if (!user) return null;
+    if (user.role === 'employee' && user.employeeName) {
+      const data = await readData();
+      if (data.inactiveEmployees?.some(name => name.toLowerCase() === user.employeeName?.toLowerCase())) {
+        await clearSession();
+        return null;
+      }
+    }
     await setSession(user.username);
     return publicAccount(user);
   } catch { return null; }
