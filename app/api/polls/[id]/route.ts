@@ -31,7 +31,7 @@ export async function PUT(request: Request, context: Context) {
   if (!question || question.length > 240 || options.length < 2 || options.length > 12 || options.some(option => option.length > 120) || new Set(options.map(option => option.toLowerCase())).size !== options.length || !Number.isFinite(Date.parse(body.startsAt ?? '')) || !Number.isFinite(Date.parse(body.endsAt ?? '')) || Date.parse(body.endsAt!) <= Date.parse(body.startsAt!)) return NextResponse.json({ error: 'Add a question, 2–12 unique options, and a valid end time after the start time.' }, { status: 400 });
   const data = await readData(); const poll = (data.polls ?? []).find(item => item.id === id);
   if (!poll) return NextResponse.json({ error: 'Poll not found' }, { status: 404 });
-  if (Object.keys(poll.votes).length && (options.some(option => !poll.options.includes(option)) || poll.options.some(option => !options.includes(option)))) return NextResponse.json({ error: 'Options cannot be changed after members have voted.' }, { status: 409 });
+  if (Object.keys(poll.votes).length && ((options.some(option => !poll.options.includes(option)) || poll.options.some(option => !options.includes(option))) || Boolean(body.multiple) !== poll.multiple)) return NextResponse.json({ error: 'Options and selection mode cannot be changed after members have voted.' }, { status: 409 });
   Object.assign(poll, { question, options, multiple: Boolean(body.multiple), startsAt: body.startsAt, endsAt: body.endsAt });
   await writeData(data); return NextResponse.json(poll);
 }

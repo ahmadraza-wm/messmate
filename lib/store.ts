@@ -5,7 +5,7 @@ import { assertStorageConfigured, getStoredJson, hasDatabase, setStoredJson } fr
 export type Transaction = { date: string; description: string; mess: number; expense: number; alloc: number[]; kind?: string };
 export type Duty = { date?: string; day: string; name: string; status: string; type?: string; note?: string; cycle?: number };
 export type PaymentDetails = { bankName?: string; accountTitle?: string; accountNumber?: string; iban?: string; instructions?: string; qrCode?: string };
-export type PaymentReceipt = { id: string; employeeName: string; amount: number; paymentDate: string; image: string; submittedAt: string; status: 'pending' | 'verified' | 'rejected'; verifiedAt?: string; transactionDate?: string };
+export type PaymentReceipt = { id: string; employeeName: string; amount: number; paymentDate: string; image: string; remarks?: string; submittedAt: string; status: 'pending' | 'verified' | 'rejected'; verifiedAt?: string; transactionDate?: string };
 export type Poll = { id: string; question: string; options: string[]; multiple: boolean; startsAt: string; endsAt: string; votes: Record<string, string[]>; createdAt: string };
 export type MessData = { employees: string[]; transactions: Transaction[]; duties: Duty[]; inactiveEmployees?: string[]; paymentDetails?: PaymentDetails; paymentReceipts?: PaymentReceipt[]; polls?: Poll[] };
 const dataDir = process.env.MESSMATE_DATA_DIR || path.join(process.cwd(), 'data');
@@ -15,7 +15,12 @@ const seedImportKey = 'messmate:migration:december-sheet-v3';
 const localSeedMarker = path.join(dataDir, '.december-sheet-v3-imported');
 
 function normalizeWorkspace(data: Partial<MessData> | null | undefined): MessData {
-  return { employees: Array.isArray(data?.employees) ? data.employees : [], transactions: Array.isArray(data?.transactions) ? data.transactions : [], duties: Array.isArray(data?.duties) ? data.duties : [], inactiveEmployees: Array.isArray(data?.inactiveEmployees) ? data.inactiveEmployees : [], paymentDetails: data?.paymentDetails && typeof data.paymentDetails === 'object' ? data.paymentDetails : undefined, paymentReceipts: Array.isArray(data?.paymentReceipts) ? data.paymentReceipts : [], polls: Array.isArray(data?.polls) ? data.polls : [] };
+  const polls = Array.isArray(data?.polls) ? data.polls.map(poll => {
+    const rawVotes = poll && typeof poll.votes === 'object' && poll.votes !== null ? poll.votes as Record<string, unknown> : {};
+    const votes = Object.fromEntries(Object.entries(rawVotes).map(([name, choices]) => [name, Array.isArray(choices) ? choices.filter((choice): choice is string => typeof choice === 'string') : typeof choices === 'string' ? [choices] : []]));
+    return { ...poll, votes };
+  }) : [];
+  return { employees: Array.isArray(data?.employees) ? data.employees : [], transactions: Array.isArray(data?.transactions) ? data.transactions : [], duties: Array.isArray(data?.duties) ? data.duties : [], inactiveEmployees: Array.isArray(data?.inactiveEmployees) ? data.inactiveEmployees : [], paymentDetails: data?.paymentDetails && typeof data.paymentDetails === 'object' ? data.paymentDetails : undefined, paymentReceipts: Array.isArray(data?.paymentReceipts) ? data.paymentReceipts : [], polls };
 }
 function hasSeedData(data: MessData) { return Boolean(data.employees.length || data.transactions.length || data.duties.length); }
 function employeeKey(name: string) { return name.trim().toLocaleLowerCase(); }

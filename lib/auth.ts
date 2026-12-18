@@ -11,6 +11,8 @@ export type SessionUser = Pick<Account, 'username' | 'email' | 'name' | 'role' |
 const dataDir = process.env.MESSMATE_DATA_DIR || path.join(process.cwd(), 'data');
 const usersPath = path.join(dataDir, 'users.json');
 const cookieName = 'messmate_session';
+const sessionLifetimeSeconds = 24 * 60 * 60;
+const sessionLifetimeMs = sessionLifetimeSeconds * 1000;
 const secret = process.env.MESSMATE_SESSION_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'messmate-local-development-secret-change-before-deploy');
 
 async function writeUsers(users: Account[]) {
@@ -144,14 +146,28 @@ export async function updateAdminProfile(username: string, details: { name: stri
   if (details.newPassword) { account.salt = randomBytes(16).toString('hex'); account.hash = hashPassword(details.newPassword, account.salt); }
   await writeUsers(users); return { user: publicAccount(account) };
 }
+export async function updateEmployeeProfile(username: string, details: { name: string; email: string; currentPassword: string; newPassword?: string }) {
+  const users = await readUsers(); const account = users.find(user => user.role === 'employee' && user.username === username);
+  if (!account) return { error: 'Member account not found.' };
+  const name = details.name.trim(); const email = details.email.trim().toLowerCase();
+  if (!name || name.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) return { error: 'Enter a valid name and email.' };
+  if (!details.currentPassword || !verifyPassword(account, details.currentPassword)) return { error: 'Current password is incorrect.' };
+  if (users.some(user => user.username !== username && user.email.toLowerCase() === email)) return { error: 'That email is already registered.' };
+  if (details.newPassword && (details.newPassword.length < 8 || details.newPassword.length > 128)) return { error: 'New password must be 8–128 characters.' };
+  const previousName = account.employeeName ?? account.name;
+  account.name = name; account.email = email; account.employeeName = name;
+  if (details.newPassword) { account.salt = randomBytes(16).toString('hex'); account.hash = hashPassword(details.newPassword, account.salt); }
+  await writeUsers(users);
+  return { user: publicAccount(account), previousName, name };
+}
 function verifyPassword(account: Account, password: string) {
   const expected = Buffer.from(account.hash, 'hex'); const actual = Buffer.from(hashPassword(password, account.salt), 'hex');
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 export async function setSession(username: string) {
-  const payload = Buffer.from(JSON.stringify({ username, expires: Date.now() + 7 * 24 * 60 * 60 * 1000 })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ username, expires: Date.now() + sessionLifetimeMs })).toString('base64url');
   const jar = await cookies();
-  jar.set(cookieName, `${payload}.${signature(payload)}`, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 7 * 24 * 60 * 60 });
+  jar.set(cookieName, `${payload}.${signature(payload)}`, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: sessionLifetimeSeconds });
 }
 export async function clearSession() { (await cookies()).delete(cookieName); }
 export async function currentUser(): Promise<SessionUser | null> {
@@ -162,10 +178,12 @@ export async function currentUser(): Promise<SessionUser | null> {
   const expected = Buffer.from(signature(payload)); const actual = Buffer.from(supplied);
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
   try {
-    const session = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { username: string; expires: number };
-    if (session.expires <= Date.now()) return null;
+    const session = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { username: string; expires?: number };
+    if (session.expires !== undefined && session.expires <= Date.now()) return null;
     const user = (await readUsers()).find(account => account.username === session.username);
-    return user ? publicAccount(user) : null;
+    if (!user) return null;
+    await setSession(user.username);
+    return publicAccount(user);
   } catch { return null; }
 }
 export async function isAuthenticated() { return Boolean(await currentUser()); }
