@@ -1,0 +1,30 @@
+import { NextResponse } from 'next/server';
+import { currentUser, isAdmin } from '@/lib/auth';
+import { readData, writeData, type UserNotification } from '@/lib/store';
+import { sendPush } from '@/lib/push';
+
+export const runtime = 'nodejs';
+
+export async function GET() {
+  const user = await currentUser();
+  if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const notifications = (await readData()).notifications ?? [];
+  return NextResponse.json(notifications.filter(item => !item.recipient || (user.employeeName && item.recipient.toLowerCase() === user.employeeName.toLowerCase())));
+}
+
+export async function POST(request: Request) {
+  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  let body: { title?: string; message?: string; recipient?: string };
+  try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid notification' }, { status: 400 }); }
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const message = typeof body.message === 'string' ? body.message.trim() : '';
+  const recipient = typeof body.recipient === 'string' ? body.recipient.trim() : '';
+  if (!title || title.length > 80 || !message || message.length > 500) return NextResponse.json({ error: 'Add a title (up to 80 characters) and message (up to 500 characters).' }, { status: 400 });
+  const data = await readData();
+  if (recipient && !data.employees.some(name => name.toLowerCase() === recipient.toLowerCase())) return NextResponse.json({ error: 'Member not found.' }, { status: 404 });
+  const notification: UserNotification = { id: crypto.randomUUID(), title, message, ...(recipient ? { recipient } : {}), createdAt: new Date().toISOString() };
+  data.notifications = [...(data.notifications ?? []).filter(item => Date.now() - Date.parse(item.createdAt) < 7 * 24 * 60 * 60 * 1000), notification];
+  await sendPush(data, title, message, recipient || undefined);
+  await writeData(data);
+  return NextResponse.json({ ok: true, id: notification.id }, { status: 201 });
+}

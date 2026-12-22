@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
 import { readData, writeData, type PaymentReceipt } from '@/lib/store';
+import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
 
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
   if (typeof body.image !== 'string' || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image) || body.image.length > 700_000) return NextResponse.json({ error: 'Upload a PNG, JPG, or WebP receipt under 500 KB' }, { status: 400 });
   const receipt: PaymentReceipt = { id: randomUUID(), employeeName: data.employees[employeeIndex], amount, paymentDate: body.paymentDate, image: body.image, remarks, submittedAt: new Date().toISOString(), status: 'pending' };
   data.paymentReceipts = [...(data.paymentReceipts ?? []), receipt];
+  await sendPush(data, 'Payment receipt submitted', `${receipt.employeeName} submitted a receipt for Rs. ${receipt.amount.toLocaleString('en-PK')}.`, '__admin__');
   await writeData(data);
   return NextResponse.json({ receipt: { ...receipt, image: undefined } }, { status: 201 });
 }

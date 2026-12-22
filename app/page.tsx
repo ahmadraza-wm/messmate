@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MessData, PaymentDetails, PaymentReceipt, Poll, Transaction } from '@/lib/store';
 import type { SessionUser } from '@/lib/auth';
 import { currentDutyCycle, dutyCycleNumber } from '@/lib/duty-calendar';
+import BrowserNotifications from './BrowserNotifications';
 
 type Page = 'dashboard' | 'ledger' | 'employees' | 'duties' | 'polls' | 'payments' | 'reports' | 'settings';
 const pages: { id: Page; label: string; icon: string }[] = [
@@ -284,7 +285,7 @@ export default function Home() {
 
   if (!authReady || (authUser && (authUser.role === 'admin' ? (!data || !totals) : !employeeView))) return <div className="loading"><span className="brand-mark">✦</span> Loading your mess workspace…</div>;
   if (!authUser) return <><ApiProgress active={apiLoading}/><AuthScreen mode={authMode} setMode={setAuthMode} setupRequired={setupRequired} saving={saving} error={notice} onSubmit={submitAuth} /></>;
-  if (authUser.role === 'employee' && employeeView) return <><ApiProgress active={apiLoading}/><EmployeePortal user={authUser} data={employeeView} onLogout={logout} onRefresh={() => refresh('employee')} onProfileUpdated={setAuthUser} theme={theme} onToggleTheme={toggleTheme}/></>;
+  if (authUser.role === 'employee' && employeeView) return <><ApiProgress active={apiLoading}/><BrowserNotifications user={authUser}/><EmployeePortal user={authUser} data={employeeView} onLogout={logout} onRefresh={() => refresh('employee')} onProfileUpdated={setAuthUser} theme={theme} onToggleTheme={toggleTheme}/></>;
   if (!data || !totals) return <div className="loading"><span className="brand-mark">✦</span> Loading your mess workspace…</div>;
   const title = pages.find(item => item.id === page)?.label ?? 'Dashboard';
   const latest = dashboardTransactions.slice(-5).reverse();
@@ -314,7 +315,7 @@ export default function Home() {
     outstanding: reportBalances.reduce((sum, amount) => sum + Math.max(amount, 0), 0),
   };
 
-  return <div className="shell"><ApiProgress active={apiLoading}/>
+  return <div className="shell"><ApiProgress active={apiLoading}/><BrowserNotifications user={authUser} employees={data.employees}/>
     <aside className="sidebar"><div className="brand"><span className="brand-mark">✦</span><span className="brand-name">Office Mess</span></div><div className="nav-caption">WORKSPACE</div>
       <nav>{pages.filter(item => item.id !== 'settings').map(item => <button key={item.id} className={`nav-link ${page === item.id ? 'active' : ''}`} onClick={() => { setPage(item.id); setQuery(''); }}><span className="nav-icon">{item.icon}</span><span>{item.label}</span></button>)}</nav>
       <div className="nav-caption tools-caption">TOOLS</div><nav><button className={`nav-link ${page === 'settings' ? 'active' : ''}`} onClick={() => setPage('settings')}><span className="nav-icon">⚙</span><span>Settings</span></button></nav>
@@ -470,7 +471,7 @@ function ActivePolls({ polls, onRefresh }: { polls: EmployeePoll[]; onRefresh: (
         const response = await fetch(`/api/polls/${poll.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choices: selected }) });
         const result = await response.json() as { error?: string };
         if (!response.ok) { setMessages(current => ({ ...current, [poll.id]: result.error ?? 'Could not save your vote.' })); return; }
-        setMessages(current => ({ ...current, [poll.id]: 'Your vote has been saved.' }));
+        setMessages(current => ({ ...current, [poll.id]: selected.length ? 'Your vote has been saved.' : 'Your vote has been cleared.' }));
         await onRefresh();
       } catch { setMessages(current => ({ ...current, [poll.id]: 'Could not save your vote. Please try again.' })); }
       finally { setBusy(value => value === poll.id ? '' : value); }
@@ -481,12 +482,11 @@ function ActivePolls({ polls, onRefresh }: { polls: EmployeePoll[]; onRefresh: (
   function selectOption(poll: EmployeePoll, option: string) {
     const selected = choices[poll.id] ?? poll.selected;
     const next = poll.multiple ? selected.includes(option) ? selected.filter(item => item !== option) : [...selected, option] : [option];
-    if (!next.length) return;
     setChoices(current => ({ ...current, [poll.id]: next }));
-    if (next.length) void saveVote(poll, next);
+    void saveVote(poll, next);
   }
   if (!polls.length) return <section className="panel"><div className="panel-heading"><h2>Active polls</h2></div><div className="empty-state">There are no active polls right now.</div></section>;
-  return <section className="panel active-polls"><div className="panel-heading"><h2>Active polls</h2><span className="panel-meta">Voting is open now</span></div>{polls.map(poll => { const selected = choices[poll.id] ?? poll.selected; const hasVoted = poll.selected.length > 0; return <article className="member-poll" key={poll.id}><div className="member-poll-heading"><h3>{poll.question}</h3><span>{hasVoted ? 'You can change your vote anytime' : poll.multiple ? 'Choose any that apply' : 'Choose one'}</span></div><div className="member-poll-options">{poll.options.map((option, index) => <label key={option} className={selected.includes(option) ? 'selected' : ''}><input type={poll.multiple ? 'checkbox' : 'radio'} name={`poll-${poll.id}`} checked={selected.includes(option)} onChange={() => selectOption(poll, option)}/><span>{option}</span><small>{selected.includes(option) ? 'Selected' : `${poll.counts[index]} vote${poll.counts[index] === 1 ? '' : 's'}`}</small></label>)}</div><div className="member-poll-footer"><span>{busy === poll.id ? 'Saving choice…' : messages[poll.id] || (hasVoted ? `Vote saved · updates close ${new Date(poll.endsAt).toLocaleString()}` : `Select an option to save your vote · ends ${new Date(poll.endsAt).toLocaleString()}`)}</span></div></article>})}</section>;
+  return <section className="panel active-polls"><div className="panel-heading"><h2>Active polls</h2><span className="panel-meta">Voting is open now</span></div>{polls.map(poll => { const selected = choices[poll.id] ?? poll.selected; const hasVoted = selected.length > 0; return <article className="member-poll" key={poll.id}><div className="member-poll-heading"><h3>{poll.question}</h3><span>{hasVoted ? 'You can change or clear your vote anytime' : poll.multiple ? 'Choose any that apply' : 'Choose one'}</span></div><div className="member-poll-options">{poll.options.map((option, index) => <label key={option} className={selected.includes(option) ? 'selected' : ''}><input type="checkbox" name={`poll-${poll.id}`} checked={selected.includes(option)} onChange={() => selectOption(poll, option)}/><span>{option}</span><small>{selected.includes(option) ? 'Selected' : `${poll.counts[index]} vote${poll.counts[index] === 1 ? '' : 's'}`}</small></label>)}</div><div className="member-poll-footer"><span>{busy === poll.id ? 'Saving choice…' : messages[poll.id] || (hasVoted ? `Vote saved · updates close ${new Date(poll.endsAt).toLocaleString()}` : `Select an option to save your vote · ends ${new Date(poll.endsAt).toLocaleString()}`)}</span></div></article>})}</section>;
 }
 function ApiProgress({ active }: { active: boolean }) { return active ? <div className="api-progress-indicator" role="status" aria-live="polite"><span className="api-progress-spinner"/>Connecting to server…</div> : null; }
 function PageDateFilters({ month, year, fromDate, toDate, years, onMonth, onYear, onFrom, onTo, onClear }: { month: string; year: string; fromDate: string; toDate: string; years: string[]; onMonth: (value: string) => void; onYear: (value: string) => void; onFrom: (value: string) => void; onTo: (value: string) => void; onClear: () => void }) {

@@ -11,6 +11,8 @@ npm run dev
 
 Open `http://localhost:3000`. Without `DATABASE_URL`, local development stores records in `data/mess.json` and accounts in `data/users.json`. With `DATABASE_URL`, both are stored in Postgres.
 
+Browser push notifications use the Web Push API. Generate a VAPID key pair with `npx web-push generate-vapid-keys`, set `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, and `WEB_PUSH_SUBJECT` in the server environment, and restart the app. Each member must sign in on each browser and select **Enable push notifications** once. Notifications can then arrive after the tab closes, provided the browser allows background notifications. Configure the same VAPID values in the deployment environment.
+
 On first launch, set up the single admin account. The admin can update their name, email, and password from Settings → Admin profile, and create an employee with a full name, email, username, and initial password from Employee Accounts. Employees can also submit a separate signup request, which waits for admin approval. Once approved, employees can only see their own balance, ledger entries, and duty schedule. Set `MESSMATE_SESSION_SECRET` to a long random value before production deployment.
 
 ## API

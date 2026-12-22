@@ -16,8 +16,9 @@ export async function PATCH(request: Request, context: Context) {
   const now = Date.now();
   if (Date.parse(poll.startsAt) > now || Date.parse(poll.endsAt) <= now) return NextResponse.json({ error: 'This poll is not accepting votes now.' }, { status: 409 });
   const choices = Array.isArray(body.choices) ? [...new Set(body.choices.filter((value): value is string => typeof value === 'string'))] : [];
-  if (!choices.length || choices.some(choice => !poll.options.includes(choice)) || (!poll.multiple && choices.length !== 1)) return NextResponse.json({ error: 'Choose a valid option for this poll.' }, { status: 400 });
-  poll.votes[user.employeeName] = choices;
+  if (choices.some(choice => !poll.options.includes(choice)) || (!poll.multiple && choices.length > 1)) return NextResponse.json({ error: 'Choose a valid option for this poll.' }, { status: 400 });
+  if (choices.length) poll.votes[user.employeeName] = choices;
+  else delete poll.votes[user.employeeName];
   await writeData(data);
   return NextResponse.json({ ok: true });
 }

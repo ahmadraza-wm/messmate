@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/auth';
 import { readData, writeData } from '@/lib/store';
+import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
 type Context = { params: Promise<{ id: string }> };
@@ -27,6 +28,7 @@ export async function PATCH(request: Request, context: Context) {
     receipt.status = 'rejected';
     receipt.verifiedAt = new Date().toISOString();
   }
+  await sendPush(data, 'Payment receipt update', `Your receipt is ${receipt.status}.`, receipt.employeeName);
   await writeData(data);
   return NextResponse.json({ receipt: { ...receipt, image: undefined } });
 }

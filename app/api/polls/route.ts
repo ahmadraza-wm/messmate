@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { currentUser, employeeProfiles, isAdmin } from '@/lib/auth';
 import { readData, writeData, type Poll } from '@/lib/store';
+import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
 
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
   const data = await readData();
   const poll: Poll = { id: crypto.randomUUID(), question, options, multiple: Boolean(body.multiple), startsAt, endsAt, votes: {}, createdAt: new Date().toISOString() };
   data.polls = [...(data.polls ?? []), poll];
+  await sendPush(data, 'New mess poll', poll.question);
   await writeData(data);
   return NextResponse.json(poll, { status: 201 });
 }

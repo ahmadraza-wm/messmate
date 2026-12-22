@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { readData, writeData, type Transaction } from '@/lib/store';
 import { isAdmin } from '@/lib/auth';
+import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
 export async function POST(request: Request) {
@@ -13,6 +14,8 @@ export async function POST(request: Request) {
   if (kind === 'deposit') alloc.forEach((value, index) => { alloc[index] = -Math.abs(value || 0); });
   const depositAmount = alloc.reduce((sum, value) => sum + Math.abs(value), 0);
   const transaction = { date: body.date, description: body.description.trim(), mess: kind === 'deposit' ? Math.abs(Number(body.mess) || 0) || depositAmount : Number(body.mess) || 0, expense: Number(body.expense) || 0, alloc, kind };
-  data.transactions.push(transaction); await writeData(data);
+  data.transactions.push(transaction);
+  await Promise.all(data.employees.map((name, index) => transaction.alloc[index] ? sendPush(data, 'Mess account updated', `${transaction.description} · ${transaction.date}`, name) : Promise.resolve()));
+  await writeData(data);
   return NextResponse.json(transaction, { status: 201 });
 }
