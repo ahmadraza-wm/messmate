@@ -5,7 +5,7 @@ import { assertStorageConfigured, getStoredJson, hasDatabase, setStoredJson } fr
 export type Transaction = { date: string; description: string; mess: number; expense: number; alloc: number[]; kind?: string };
 export type Duty = { date?: string; time?: string; day: string; name: string; status: string; type?: string; note?: string; cycle?: number };
 export type PaymentDetails = { bankName?: string; accountTitle?: string; accountNumber?: string; iban?: string; instructions?: string; qrCode?: string };
-export type PaymentReceipt = { id: string; employeeName: string; amount: number; paymentDate: string; image: string; remarks?: string; submittedAt: string; status: 'pending' | 'verified' | 'rejected'; verifiedAt?: string; transactionDate?: string };
+export type PaymentReceipt = { id: string; employeeName: string; amount: number; paymentDate: string; image: string; remarks?: string; adminRemarks?: string; submittedAt: string; status: 'pending' | 'verified' | 'rejected'; verifiedAt?: string; transactionDate?: string };
 export type Poll = { id: string; question: string; options: string[]; multiple: boolean; startsAt: string; endsAt: string; votes: Record<string, string[]>; createdAt: string };
 export type UserNotification = { id: string; title: string; message: string; recipient?: string; createdAt: string };
 export type StoredPushSubscription = { employeeName: string; subscription: { endpoint: string; expirationTime?: number | null; keys: { p256dh: string; auth: string } } };
