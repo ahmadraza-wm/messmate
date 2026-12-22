@@ -38,6 +38,9 @@ export default function BrowserNotifications({ user, employees = [] }: { user: S
     };
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void read(); }, 15000);
     return () => { stopped = true; window.clearInterval(timer); };
+    const syncPermission = () => setPermission(Notification.permission);
+    document.addEventListener('visibilitychange', syncPermission);
+    return () => { stopped = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', syncPermission); };
   }, [user.role, user.employeeName, user.username]);
 
   async function enable() {
@@ -72,7 +75,7 @@ export default function BrowserNotifications({ user, employees = [] }: { user: S
     finally { setSending(false); }
   }
   return <>
-    {permission !== 'unsupported' && <div className="push-enable-wrap"><button type="button" className="browser-notification-enable" onClick={() => void enable()}>{permission === 'denied' ? 'Notifications blocked' : 'Enable push notifications'}</button>{result && <small role="status">{result}</small>}</div>}
+    {permission !== 'unsupported' && permission !== 'granted' && <div className="push-enable-wrap"><button type="button" className="browser-notification-enable" onClick={() => void enable()}>{permission === 'denied' ? 'Notifications blocked' : 'Enable push notifications'}</button>{result && <small role="status">{result}</small>}</div>}
     {user.role === 'admin' && <div className="custom-notification-box"><button type="button" className="button secondary" onClick={() => setComposer(value => !value)}>{composer ? 'Close sender' : 'Send custom notification'}</button>{composer && <form onSubmit={event => void send(event)}><label>Title<input name="title" maxLength={80} required placeholder="Notification title"/></label><label>Message<textarea name="message" maxLength={500} required placeholder="Write a message for members"/></label><label>Send to<select name="recipient"><option value="">All members</option>{employees.map(name => <option key={name} value={name}>{name}</option>)}</select></label><button className="button primary" disabled={sending}>{sending ? 'Sending…' : 'Send notification'}</button>{result && <small role="status">{result}</small>}</form>}</div>}
   </>;
 }
