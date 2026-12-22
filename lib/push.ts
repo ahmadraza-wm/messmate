@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import type { MessData, StoredPushSubscription } from '@/lib/store';
 
 export function webPushConfigured() {

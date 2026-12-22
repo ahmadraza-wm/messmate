@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { SessionUser } from '@/lib/auth';
 
-type Snapshot = { polls?: { id: string; question: string }[]; transactions?: { date: string; description: string; alloc?: number[]; amount?: number }[]; duties?: { date?: string; day: string; name: string; status: string }[]; paymentReceipts?: { id: string; employeeName?: string; status: string; amount?: number }[] };
+type Snapshot = { polls?: { id: string; question: string }[]; transactions?: { date: string; description: string; alloc?: number[]; amount?: number }[]; duties?: { date?: string; time?: string; day: string; name: string; status: string }[]; paymentReceipts?: { id: string; employeeName?: string; status: string; amount?: number }[] };
 
 export default function BrowserNotifications({ user, employees = [] }: { user: SessionUser; employees?: string[] }) {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default');
@@ -31,9 +31,9 @@ export default function BrowserNotifications({ user, employees = [] }: { user: S
         const send = (title: string, body: string) => {
           if (Notification.permission === 'granted') new Notification(title, { body, icon: '/icon.svg', tag: `${title}:${body}` });
         };
-        const dutyKey = (duty: NonNullable<Snapshot['duties']>[number]) => `${duty.date ?? duty.day}|${duty.name}|${duty.status}`;
+        const dutyKey = (duty: NonNullable<Snapshot['duties']>[number]) => `${duty.date ?? duty.day}|${duty.time ?? ''}|${duty.name}|${duty.status}`;
         const oldDuties = new Set((previous.duties ?? []).map(dutyKey));
-        for (const duty of next.duties ?? []) if (!oldDuties.has(dutyKey(duty)) && (user.role === 'admin' || duty.name.toLowerCase() === user.employeeName?.toLowerCase())) send('Mess duty schedule updated', `${duty.day}: ${duty.name} · ${duty.status}`);
+        for (const duty of next.duties ?? []) if (!oldDuties.has(dutyKey(duty)) && (user.role === 'admin' || duty.name.toLowerCase() === user.employeeName?.toLowerCase())) send('Mess duty schedule updated', `${duty.day}${duty.date ? `, ${duty.date}` : ''}${duty.time ? ` at ${duty.time}` : ''}: ${duty.name} · ${duty.status}`);
         previous = next;
         localStorage.setItem(key, JSON.stringify(next));
       } catch { /* Keep notification checks quiet if the network is unavailable. */ }

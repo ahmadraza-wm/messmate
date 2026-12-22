@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { readData, writeData } from '@/lib/store';
 import { isAdmin } from '@/lib/auth';
 import { currentDutyCycle, dutyCycleNumber, dutyDayName, isDutyDate, nextDutyDate } from '@/lib/duty-calendar';
+import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
 export async function PATCH(request: Request, { params }: { params: Promise<{ index: string }> }) {
@@ -35,12 +36,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ inde
   if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const index = Number((await params).index); const data = await readData();
   if (!Number.isInteger(index) || !data.duties[index]) return NextResponse.json({ error: 'Schedule item not found' }, { status: 404 });
-  const body = await request.json() as { date?: string; name?: string; type?: string; note?: string };
-  const date = body.date?.trim() ?? ''; const type = body.type ?? ''; const name = body.name?.trim() ?? '';
+  const body = await request.json() as { date?: string; time?: string; name?: string; type?: string; note?: string };
+  const date = body.date?.trim() ?? ''; const time = body.time?.trim() ?? ''; const type = body.type ?? ''; const name = body.name?.trim() ?? '';
   const parsed = new Date(`${date}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date || !['duty', 'holiday', 'public-holiday', 'leave', 'other'].includes(type) || (type === 'duty' && !data.employees.includes(name))) return NextResponse.json({ error: 'Check the date, event type, and selected member.' }, { status: 400 });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date || (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) || !['duty', 'holiday', 'public-holiday', 'leave', 'other'].includes(type) || (type === 'duty' && !data.employees.includes(name))) return NextResponse.json({ error: 'Check the date, time, event type, and selected member.' }, { status: 400 });
   const previous = data.duties[index];
-  data.duties[index] = { date, day: new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), name: name || 'Office', type, note: body.note?.trim() ?? '', status: type === 'duty' ? (data.duties[index].status.includes('Completed') ? '✅ Completed' : '❌ Pending') : 'Scheduled', cycle: type === 'duty' ? (!previous.type || previous.type === 'duty' ? dutyCycleNumber(previous) : currentDutyCycle(data.duties)) : undefined };
+  data.duties[index] = { date, time: time || undefined, day: new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), name: name || 'Office', type, note: body.note?.trim() ?? '', status: type === 'duty' ? (data.duties[index].status.includes('Completed') ? '✅ Completed' : '❌ Pending') : 'Scheduled', cycle: type === 'duty' ? (!previous.type || previous.type === 'duty' ? dutyCycleNumber(previous) : currentDutyCycle(data.duties)) : undefined };
   if ((!previous.type || previous.type === 'duty') && type === 'duty' && previous.date !== date) {
     let precedingDate = date;
     for (let dutyIndex = index + 1; dutyIndex < data.duties.length; dutyIndex++) {
@@ -53,7 +54,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ inde
       precedingDate = following.date;
     }
   }
-  await writeData(data); return NextResponse.json(data.duties[index]);
+  await writeData(data);
+  const updated = data.duties[index];
+  if (type === 'duty' && (previous.name.toLowerCase() !== updated.name.toLowerCase() || previous.date !== updated.date || previous.time !== updated.time || previous.note !== updated.note || (previous.type && previous.type !== 'duty'))) {
+    try { await sendPush(data, 'Mess duty schedule updated', `${updated.day}, ${updated.date}${updated.time ? ` at ${updated.time}` : ''}${updated.note ? ` · ${updated.note}` : ''}`, updated.name); }
+    catch (error) { console.error('Duty update saved, but push delivery failed:', error); }
+  }
+  return NextResponse.json(updated);
 }
 export async function DELETE(_request: Request, { params }: { params: Promise<{ index: string }> }) {
   if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
