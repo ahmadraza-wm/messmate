@@ -15,7 +15,11 @@ export async function POST(request: Request) {
   const depositAmount = alloc.reduce((sum, value) => sum + Math.abs(value), 0);
   const transaction = { date: body.date, description: body.description.trim(), mess: kind === 'deposit' ? Math.abs(Number(body.mess) || 0) || depositAmount : Number(body.mess) || 0, expense: Number(body.expense) || 0, alloc, kind };
   data.transactions.push(transaction);
-  await Promise.all(data.employees.map((name, index) => transaction.alloc[index] ? sendPush(data, 'Mess account updated', `${transaction.description} · ${transaction.date}`, name) : Promise.resolve()));
   await writeData(data);
+  await Promise.all(data.employees.map(async (name, index) => {
+    if (!transaction.alloc[index]) return;
+    try { await sendPush(data, 'Mess account updated', `${transaction.description} · ${transaction.date}`, name); }
+    catch (error) { console.error(`Transaction saved, but push delivery failed for ${name}:`, error); }
+  }));
   return NextResponse.json(transaction, { status: 201 });
 }

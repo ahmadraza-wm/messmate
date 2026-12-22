@@ -13,7 +13,10 @@ export async function sendPush(data: MessData, title: string, message: string, r
   const expired = new Set<string>();
   await Promise.all(targets.map(async item => {
     try { await webpush.sendNotification(item.subscription, JSON.stringify({ title, body: message })); }
-    catch (error) { if ((error as { statusCode?: number }).statusCode === 404 || (error as { statusCode?: number }).statusCode === 410) expired.add(item.subscription.endpoint); }
+    catch (error) {
+      if ((error as { statusCode?: number }).statusCode === 404 || (error as { statusCode?: number }).statusCode === 410) expired.add(item.subscription.endpoint);
+      else console.error(`Web push delivery failed for ${item.employeeName}:`, error);
+    }
   }));
   if (expired.size) data.pushSubscriptions = subscriptions.filter(item => !expired.has(item.subscription.endpoint));
 }

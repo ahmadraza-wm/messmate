@@ -7,12 +7,14 @@ type Snapshot = { polls?: { id: string; question: string }[]; transactions?: { d
 
 export default function BrowserNotifications({ user, employees = [] }: { user: SessionUser; employees?: string[] }) {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default');
+  const [pushEnabled, setPushEnabled] = useState(false);
   const [composer, setComposer] = useState(false);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState('');
   useEffect(() => {
     if (!('Notification' in window)) { setPermission('unsupported'); return; }
     setPermission(Notification.permission);
+    void fetch('/api/push').then(response => response.ok ? response.json() : null).then(data => { if (data?.subscribed) setPushEnabled(true); }).catch(() => {});
     let previous: Snapshot | null = null;
     let stopped = false;
     const key = `messmate-notification-snapshot-${user.role}-${user.employeeName ?? user.username}`;
@@ -37,7 +39,6 @@ export default function BrowserNotifications({ user, employees = [] }: { user: S
       } catch { /* Keep notification checks quiet if the network is unavailable. */ }
     };
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void read(); }, 15000);
-    return () => { stopped = true; window.clearInterval(timer); };
     const syncPermission = () => setPermission(Notification.permission);
     document.addEventListener('visibilitychange', syncPermission);
     return () => { stopped = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', syncPermission); };
@@ -58,7 +59,8 @@ export default function BrowserNotifications({ user, employees = [] }: { user: S
       const subscription = await registration.pushManager.getSubscription() ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
       const saved = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: subscription.toJSON() }) });
       if (!saved.ok) throw new Error('Could not save browser subscription.');
-      setResult('Push notifications enabled.');
+      setPushEnabled(true);
+      setResult('Push notifications enabled on this browser.');
     } catch { setResult('Could not enable push notifications. Check browser permission and connection.'); }
   }
   async function send(event: React.FormEvent<HTMLFormElement>) {
@@ -75,7 +77,7 @@ export default function BrowserNotifications({ user, employees = [] }: { user: S
     finally { setSending(false); }
   }
   return <>
-    {permission !== 'unsupported' && permission !== 'granted' && <div className="push-enable-wrap"><button type="button" className="browser-notification-enable" onClick={() => void enable()}>{permission === 'denied' ? 'Notifications blocked' : 'Enable push notifications'}</button>{result && <small role="status">{result}</small>}</div>}
+    {permission !== 'unsupported' && !pushEnabled && <div className="push-enable-wrap"><button type="button" className="browser-notification-enable" onClick={() => void enable()}>{permission === 'denied' ? 'Notifications blocked' : 'Enable push notifications'}</button>{result && <small role="status">{result}</small>}</div>}
     {user.role === 'admin' && <div className="custom-notification-box"><button type="button" className="button secondary" onClick={() => setComposer(value => !value)}>{composer ? 'Close sender' : 'Send custom notification'}</button>{composer && <form onSubmit={event => void send(event)}><label>Title<input name="title" maxLength={80} required placeholder="Notification title"/></label><label>Message<textarea name="message" maxLength={500} required placeholder="Write a message for members"/></label><label>Send to<select name="recipient"><option value="">All members</option>{employees.map(name => <option key={name} value={name}>{name}</option>)}</select></label><button className="button primary" disabled={sending}>{sending ? 'Sending…' : 'Send notification'}</button>{result && <small role="status">{result}</small>}</form>}</div>}
   </>;
 }

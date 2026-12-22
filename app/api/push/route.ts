@@ -6,8 +6,12 @@ import { validSubscription, webPushConfigured } from '@/lib/push';
 export const runtime = 'nodejs';
 
 export async function GET() {
-  if (!(await currentUser())) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
-  return NextResponse.json({ publicKey: process.env.WEB_PUSH_PUBLIC_KEY ?? '', configured: webPushConfigured() });
+  const user = await currentUser();
+  if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const data = await readData();
+  const employeeName = user.role === 'admin' ? '__admin__' : user.employeeName;
+  const subscribed = Boolean(employeeName && data.pushSubscriptions?.some(item => item.employeeName.toLowerCase() === employeeName.toLowerCase()));
+  return NextResponse.json({ publicKey: process.env.WEB_PUSH_PUBLIC_KEY ?? '', configured: webPushConfigured(), subscribed });
 }
 
 export async function POST(request: Request) {
