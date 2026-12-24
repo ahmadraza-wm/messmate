@@ -4,8 +4,8 @@ import { clearSession, createFirstAdmin, currentUser, employeeSignupEnabled, set
 export const runtime = 'nodejs';
 export async function GET() { return NextResponse.json({ user: await currentUser(), setupRequired: !(await employeeSignupEnabled()) }); }
 export async function POST(request: Request) {
-  const body = await request.json() as { username?: string; password?: string; action?: string; email?: string; name?: string };
-  const username = body.username?.trim() ?? ''; const password = body.password ?? ''; let account: SessionUser | undefined;
+  const body = await request.json() as { username?: string; identifier?: string; password?: string; action?: string; email?: string; name?: string };
+  const username = body.username?.trim() ?? ''; const identifier = body.identifier?.trim() ?? username; const password = body.password ?? ''; let account: SessionUser | undefined;
   if (body.action === 'setup-admin') {
     const result = await createFirstAdmin({ username, password, email: body.email ?? '', name: body.name ?? '' });
     if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 });
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   } else if (body.action === 'employee-signup') {
     return NextResponse.json({ error: 'Member accounts can only be created by the admin.' }, { status: 403 });
   } else if (body.action === 'admin-login' || body.action === 'employee-login') {
-    const verified = await verifyAccount(username, password, body.action === 'admin-login' ? 'admin' : 'employee');
+    const verified = await verifyAccount(identifier, password, body.action === 'admin-login' ? 'admin' : 'employee');
     if (verified === 'pending') return NextResponse.json({ error: 'Your account is waiting for admin approval.' }, { status: 403 });
     if (verified === 'inactive') return NextResponse.json({ error: 'This account is inactive. Contact your admin.' }, { status: 403 });
     account = verified ?? undefined;

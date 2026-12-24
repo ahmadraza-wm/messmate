@@ -21,7 +21,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ in
   const status = body.status;
   if (user.role === 'employee') {
     if (!user.employeeName || data.duties[index].name.toLowerCase() !== user.employeeName.toLowerCase()) return NextResponse.json({ error: 'You can only submit your own duty.' }, { status: 403 });
-    if (dutyCycleNumber(data.duties[index]) !== currentDutyCycle(data.duties)) return NextResponse.json({ error: 'Past roster cycles are read-only.' }, { status: 409 });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+    if (data.duties[index].date !== today) return NextResponse.json({ error: 'You can submit this duty only on its scheduled date.' }, { status: 409 });
     if (data.duties[index].status.includes('Completed') || data.duties[index].status.includes('approval')) return NextResponse.json({ error: 'This duty is already submitted or completed.' }, { status: 409 });
     data.duties[index].status = '⏳ Awaiting approval';
     await writeData(data);

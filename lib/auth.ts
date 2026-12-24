@@ -115,8 +115,9 @@ export async function createManagedEmployeeAccount(details: { username: string; 
   if ('account' in result && !existingName) { data.employees.push(name); data.transactions = data.transactions.map(transaction => ({ ...transaction, alloc: [...transaction.alloc, 0] })); await writeData(data); }
   return result;
 }
-export async function verifyAccount(username: string, password: string, role: AccountRole): Promise<SessionUser | 'pending' | 'inactive' | null> {
-  const user = (await readUsers()).find(item => item.username.toLowerCase() === username.toLowerCase() && item.role === role);
+export async function verifyAccount(identifier: string, password: string, role: AccountRole): Promise<SessionUser | 'pending' | 'inactive' | null> {
+  const normalized = identifier.trim().toLowerCase();
+  const user = (await readUsers()).find(item => item.role === role && (item.username.toLowerCase() === normalized || item.email.toLowerCase() === normalized));
   if (!user) return null;
   const expected = Buffer.from(user.hash, 'hex'); const actual = Buffer.from(hashPassword(password, user.salt), 'hex');
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;

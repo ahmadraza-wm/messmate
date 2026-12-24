@@ -9,7 +9,27 @@ export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   const notifications = (await readData()).notifications ?? [];
-  return NextResponse.json(notifications.filter(item => !item.recipient || (user.employeeName && item.recipient.toLowerCase() === user.employeeName.toLowerCase())));
+  const visible = user.role === 'admin' ? notifications : notifications.filter(item => !item.recipient || (user.employeeName && item.recipient.toLowerCase() === user.employeeName.toLowerCase()));
+  return NextResponse.json(visible.map(item => ({ ...item, isRead: item.readBy?.includes(user.username.toLowerCase()) ?? false })));
+}
+
+export async function PATCH(request: Request) {
+  const user = await currentUser();
+  if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  let body: { id?: string; markAll?: boolean };
+  try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid request' }, { status: 400 }); }
+  const data = await readData();
+  const visible = (item: UserNotification) => user.role === 'admin' || !item.recipient || Boolean(user.employeeName && item.recipient.toLowerCase() === user.employeeName.toLowerCase());
+  const target = data.notifications?.find(item => item.id === body.id && visible(item));
+  if (body.id && !target) return NextResponse.json({ error: 'Notification not found' }, { status: 404 });
+  data.notifications = (data.notifications ?? []).map(item => {
+    if (!visible(item) || (body.id ? item.id !== body.id : !body.markAll)) return item;
+    const readBy = new Set((item.readBy ?? []).map(name => name.toLowerCase()));
+    readBy.add(user.username.toLowerCase());
+    return { ...item, readBy: [...readBy] };
+  });
+  await writeData(data);
+  return NextResponse.json({ ok: true });
 }
 
 export async function POST(request: Request) {
