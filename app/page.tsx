@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MessData, PaymentDetails, PaymentReceipt, Poll, Transaction } from '@/lib/store';
+import type { Duty, MessData, PaymentDetails, PaymentReceipt, Poll, Transaction } from '@/lib/store';
 import type { AdminPermission, SessionUser } from '@/lib/auth';
 import { currentDutyCycle, dutyCycleNumber, publicHolidays } from '@/lib/duty-calendar';
 import BrowserNotifications from './BrowserNotifications';
@@ -355,7 +355,7 @@ export default function Home() {
 
   if (!authReady || (authUser && (authUser.role === 'admin' ? (!data || !totals) : !employeeView))) return <div className="loading"><span className="brand-mark">✦</span> Loading your mess workspace…</div>;
   if (!authUser) return <><ApiProgress active={apiLoading}/><AuthScreen mode={authMode} setMode={setAuthMode} setupRequired={setupRequired} saving={saving} error={notice} onSubmit={submitAuth} /></>;
-  if (authUser.role === 'employee' && employeeView) return <><ApiProgress active={apiLoading}/><BrowserNotifications user={authUser}/><EmployeePortal user={authUser} data={employeeView} onLogout={logout} onRefresh={() => refresh('employee')} onProfileUpdated={setAuthUser} theme={theme} onToggleTheme={toggleTheme}/></>;
+  if (authUser.role === 'employee' && employeeView) return <><ApiProgress active={apiLoading}/><BrowserNotifications user={authUser}/><EmployeePortal user={authUser} data={employeeView} request={apiFetch} onLogout={logout} onRefresh={() => refresh('employee')} onProfileUpdated={setAuthUser} theme={theme} onToggleTheme={toggleTheme}/></>;
   if (!data || !totals) return <div className="loading"><span className="brand-mark">✦</span> Loading your mess workspace…</div>;
   if (authUser.role === 'admin' && Array.isArray(authUser.permissions) && !authUser.permissions.length) return <main className="loading"><div><span className="brand-mark">✦</span><h2>No workspace permissions</h2><p>Ask the workspace owner to grant access.</p><button className="button secondary" onClick={() => void logout()}>Sign out</button></div></main>;
   if (authUser.role === 'admin' && Array.isArray(authUser.permissions) && (page === 'dashboard' || !authUser.permissions.includes(page as AdminPermission))) return <div className="loading"><span className="brand-mark">✦</span> Loading your permitted workspace…</div>;
@@ -383,7 +383,7 @@ export default function Home() {
   const inPageDateRange = (date: string) => (!pageMonth || date.slice(5, 7) === pageMonth) && (!pageYear || date.slice(0, 4) === pageYear) && (!pageFromDate || date >= pageFromDate) && (!pageToDate || date <= pageToDate);
   const pageTransactions = data.transactions.filter(tx => inPageDateRange(tx.date));
   const holidayYears = pageYear ? [Number(pageYear) - 1, Number(pageYear), Number(pageYear) + 1] : [new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1, new Date().getFullYear() + 2];
-  const automaticHolidays = [...new Map(holidayYears.flatMap(year => publicHolidays(year, data.holidayCountry ?? 'IE')).map(holiday => [holiday.date, holiday])).values()].map(holiday => ({ duty: { date: holiday.date, day: new Date(`${holiday.date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), name: 'Office', type: 'public-holiday', note: holiday.name, status: 'Scheduled' }, index: -1 }));
+  const automaticHolidays: { duty: Duty; index: number }[] = [...new Map(holidayYears.flatMap(year => publicHolidays(year, data.holidayCountry ?? 'IE')).map(holiday => [holiday.date, holiday])).values()].map(holiday => ({ duty: { date: holiday.date, day: new Date(`${holiday.date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), name: 'Office', type: 'public-holiday', note: holiday.name, status: 'Scheduled' }, index: -1 }));
   const pageDuties = [...data.duties.map((duty, index) => ({ duty, index })).filter(({ duty }) => !duty.date || inPageDateRange(duty.date)), ...automaticHolidays.filter(({ duty }) => inPageDateRange(duty.date!))];
   const reportBalances = data.employees.map((_, i) => pageTransactions.reduce((sum, tx) => sum + (Number(tx.alloc[i]) || 0), 0));
   const reportPays = data.employees.map((_, i) => pageTransactions.reduce((sum, tx) => sum + Math.min(0, Number(tx.alloc[i]) || 0), 0));
@@ -535,7 +535,7 @@ function MemberDutyCalendar({ duties, holidays, transactions, paymentReceipts, p
   </section>;
 }
 
-function EmployeePortal({ user, data, onLogout, onRefresh, onProfileUpdated, theme, onToggleTheme }: { user: SessionUser; data: EmployeeView; onLogout: () => Promise<void>; onRefresh: () => Promise<void>; onProfileUpdated: (user: SessionUser) => void; theme: Theme; onToggleTheme: () => void }) {
+function EmployeePortal({ user, data, request, onLogout, onRefresh, onProfileUpdated, theme, onToggleTheme }: { user: SessionUser; data: EmployeeView; request: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>; onLogout: () => Promise<void>; onRefresh: () => Promise<void>; onProfileUpdated: (user: SessionUser) => void; theme: Theme; onToggleTheme: () => void }) {
   const [memberPage, setMemberPage] = useState<MemberPage>('dashboard');
   const [dutyRosterTab, setDutyRosterTab] = useState<DutyRosterTab>('mine');
   const [pollDrawer, setPollDrawer] = useState(false);
