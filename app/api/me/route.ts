@@ -11,7 +11,7 @@ export async function GET() {
   if (index < 0) return NextResponse.json({ error: 'Member record is not available. Contact your admin.' }, { status: 404 });
   if (data.inactiveEmployees?.some(name => name.toLowerCase() === user.employeeName?.toLowerCase())) return NextResponse.json({ error: 'This account is inactive. Contact your admin.' }, { status: 403 });
   const transactions = data.transactions.filter(tx => Number(tx.alloc[index]) !== 0).map(tx => ({ date: tx.date, description: tx.description, amount: Number(tx.alloc[index]) || 0 }));
-  const duties = data.duties.filter(duty => duty.name === user.employeeName && (!duty.type || duty.type === 'duty'));
+  const duties = data.duties.map((duty, index) => ({ ...duty, index })).filter(duty => !duty.type || duty.type === 'duty');
   const paymentReceipts = (data.paymentReceipts ?? []).filter(receipt => receipt.employeeName.toLowerCase() === user.employeeName?.toLowerCase()).map(({ image: _image, ...receipt }) => receipt);
   const now = Date.now();
   const polls = (data.polls ?? []).map(({ votes, ...poll }) => ({ ...poll, active: Date.parse(poll.startsAt) <= now && Date.parse(poll.endsAt) > now, selected: votes?.[user.employeeName!] ?? [], counts: poll.options.map(option => Object.values(votes ?? {}).filter(choices => choices.includes(option)).length) }));

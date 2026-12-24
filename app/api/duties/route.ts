@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { readData, writeData } from '@/lib/store';
 import { isAdmin } from '@/lib/auth';
-import { currentDutyCycle } from '@/lib/duty-calendar';
+import { blockedDutyDates, currentDutyCycle } from '@/lib/duty-calendar';
 import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
   }
 
   const data = await readData();
+  if (type === 'duty' && blockedDutyDates(data.duties).has(date!)) return NextResponse.json({ error: 'This date is marked as a holiday. Choose another duty date.' }, { status: 409 });
   if (type === 'duty' && !data.employees.includes(suppliedName)) return NextResponse.json({ error: 'Choose a member from Member Accounts' }, { status: 400 });
   const name = suppliedName || 'Office';
   const day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
