@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
-import { isAdmin, removeEmployeeProfile, renameEmployeeProfile } from '@/lib/auth';
+import { hasAdminPermission, removeEmployeeProfile, renameEmployeeProfile } from '@/lib/auth';
 import { readData, writeData } from '@/lib/store';
 
 export const runtime = 'nodejs';
 type Context = { params: Promise<{ index: string }> };
 async function getIndex(context: Context) { const index = Number((await context.params).index); return Number.isInteger(index) && index >= 0 ? index : -1; }
 export async function PATCH(request: Request, context: Context) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('employees'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const data = await readData(); const index = await getIndex(context); const body = await request.json() as { name?: string; email?: string; username?: string; password?: string; active?: boolean };
   if (!data.employees[index]) return NextResponse.json({ error: 'Member not found' }, { status: 404 });
   if (typeof body.active === 'boolean') {
@@ -27,7 +27,7 @@ export async function PATCH(request: Request, context: Context) {
   await writeData(data); return NextResponse.json({ name });
 }
 export async function DELETE(_request: Request, context: Context) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('employees'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const data = await readData(); const index = await getIndex(context);
   if (!data.employees[index]) return NextResponse.json({ error: 'Member not found' }, { status: 404 });
   const employeeName = data.employees[index];

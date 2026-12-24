@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { currentUser, isAdmin } from '@/lib/auth';
+import { currentUser, hasAdminPermission } from '@/lib/auth';
 import { readData, writeData } from '@/lib/store';
 
 export const runtime = 'nodejs';
@@ -24,7 +24,7 @@ export async function PATCH(request: Request, context: Context) {
 }
 
 export async function PUT(request: Request, context: Context) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('polls'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const { id } = await context.params;
   const body = await request.json() as { question?: string; options?: string[]; multiple?: boolean; startsAt?: string; endsAt?: string };
   const question = body.question?.trim() ?? '';
@@ -38,7 +38,7 @@ export async function PUT(request: Request, context: Context) {
 }
 
 export async function DELETE(_request: Request, context: Context) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('polls'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const { id } = await context.params; const data = await readData();
   if (!(data.polls ?? []).some(poll => poll.id === id)) return NextResponse.json({ error: 'Poll not found' }, { status: 404 });
   data.polls = data.polls!.filter(poll => poll.id !== id); await writeData(data);

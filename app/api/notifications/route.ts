@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { currentUser, isAdmin } from '@/lib/auth';
+import { currentUser, hasAdminPermission } from '@/lib/auth';
 import { readData, writeData, type UserNotification } from '@/lib/store';
 import { sendPush } from '@/lib/push';
 
@@ -14,7 +14,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+    if (!(await hasAdminPermission('employees'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
     let body: { title?: string; message?: string; recipient?: string };
     try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid notification' }, { status: 400 }); }
     const title = typeof body.title === 'string' ? body.title.trim() : '';

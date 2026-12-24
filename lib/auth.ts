@@ -6,8 +6,10 @@ import { readData, writeData } from '@/lib/store';
 import { assertStorageConfigured, getStoredJson, hasDatabase, setStoredJson } from '@/lib/persistence';
 
 export type AccountRole = 'admin' | 'employee';
-export type Account = { username: string; email: string; name: string; role: AccountRole; employeeName?: string; approved?: boolean; salt: string; hash: string };
-export type SessionUser = Pick<Account, 'username' | 'email' | 'name' | 'role' | 'employeeName' | 'approved'>;
+export type AdminPermission = 'ledger' | 'employees' | 'duties' | 'polls' | 'payments' | 'reports' | 'settings';
+export const adminPermissions: AdminPermission[] = ['ledger', 'employees', 'duties', 'polls', 'payments', 'reports', 'settings'];
+export type Account = { username: string; email: string; name: string; role: AccountRole; employeeName?: string; approved?: boolean; permissions?: AdminPermission[]; salt: string; hash: string };
+export type SessionUser = Pick<Account, 'username' | 'email' | 'name' | 'role' | 'employeeName' | 'approved' | 'permissions'>;
 const dataDir = process.env.MESSMATE_DATA_DIR || path.join(process.cwd(), 'data');
 const usersPath = path.join(dataDir, 'users.json');
 const cookieName = 'messmate_session';
@@ -52,15 +54,17 @@ function signature(value: string) {
   if (!secret) throw new Error('Set MESSMATE_SESSION_SECRET in Vercel before signing in.');
   return createHmac('sha256', secret).update(value).digest('hex');
 }
-function publicAccount(account: Account): SessionUser { return { username: account.username, email: account.email, name: account.name, role: account.role, employeeName: account.employeeName, approved: account.approved }; }
+function publicAccount(account: Account): SessionUser {
+  const permissions = account.permissions === undefined ? undefined : Array.isArray(account.permissions) ? account.permissions.filter(permission => adminPermissions.includes(permission)) : [];
+  return { username: account.username, email: account.email, name: account.name, role: account.role, employeeName: account.employeeName, approved: account.approved, permissions };
+}
 function validIdentity(username: string, email: string, password: string) { return /^[a-zA-Z0-9_.-]{3,32}$/.test(username) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 160 && password.length >= 8 && password.length <= 128; }
-async function addAccount(details: { username: string; email: string; name: string; password: string; role: AccountRole; employeeName?: string; approved?: boolean }) {
+async function addAccount(details: { username: string; email: string; name: string; password: string; role: AccountRole; employeeName?: string; approved?: boolean; permissions?: AdminPermission[] }) {
   const users = await readUsers();
-  if (details.role === 'admin' && users.some(user => user.role === 'admin')) return { error: 'The admin account has already been set up.' };
   if (users.some(user => user.username.toLowerCase() === details.username.toLowerCase())) return { error: 'That username is already in use.' };
   if (users.some(user => user.email.toLowerCase() === details.email.toLowerCase())) return { error: 'That email is already registered.' };
   const salt = randomBytes(16).toString('hex');
-  users.push({ username: details.username, email: details.email, name: details.name, role: details.role, employeeName: details.employeeName, approved: details.role === 'admin' || details.approved, salt, hash: hashPassword(details.password, salt) });
+  users.push({ username: details.username, email: details.email, name: details.name, role: details.role, employeeName: details.employeeName, approved: details.role === 'admin' || details.approved, permissions: details.permissions, salt, hash: hashPassword(details.password, salt) });
   await writeUsers(users);
   return { account: publicAccount(users[users.length - 1]) };
 }
@@ -68,6 +72,30 @@ export async function createFirstAdmin(details: { username: string; email: strin
   if (!validIdentity(details.username, details.email, details.password) || !details.name.trim()) return { error: 'Enter your name, a valid email, a 3–32 character username, and a password of at least 8 characters.' };
   if ((await readUsers()).some(user => user.role === 'admin')) return { error: 'The admin account has already been set up.' };
   return addAccount({ ...details, name: details.name.trim(), email: details.email.trim().toLowerCase(), role: 'admin' });
+}
+export async function createManagedAdmin(details: { username: string; email: string; name: string; password: string; permissions: AdminPermission[] }) {
+  const name = details.name.trim(), email = details.email.trim().toLowerCase();
+  const permissions = [...new Set(details.permissions)].filter(permission => adminPermissions.includes(permission));
+  if (!validIdentity(details.username, email, details.password) || !name || name.length > 80) return { error: 'Enter a full name, valid email, username, and password of at least 8 characters.' };
+  return addAccount({ ...details, name, email, role: 'admin', approved: true, permissions });
+}
+export async function managedAdminProfiles() { return (await readUsers()).filter(user => user.role === 'admin' && Array.isArray(user.permissions)).map(publicAccount); }
+export async function updateManagedAdmin(username: string, details: { name?: string; email?: string; permissions?: AdminPermission[]; newPassword?: string }) {
+  const users = await readUsers(), account = users.find(user => user.role === 'admin' && user.username.toLowerCase() === username.toLowerCase());
+  if (!account || !Array.isArray(account.permissions)) return { error: 'Managed admin account not found.' };
+  const name = details.name?.trim() ?? account.name, email = details.email?.trim().toLowerCase() ?? account.email;
+  if (!name || name.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) return { error: 'Enter a valid name and email.' };
+  if (users.some(user => user.username !== account.username && user.email.toLowerCase() === email)) return { error: 'That email is already registered.' };
+  if (details.newPassword && (details.newPassword.length < 8 || details.newPassword.length > 128)) return { error: 'New password must be 8–128 characters.' };
+  account.name = name; account.email = email;
+  if (details.permissions) account.permissions = [...new Set(details.permissions)].filter(permission => adminPermissions.includes(permission));
+  if (details.newPassword) { account.salt = randomBytes(16).toString('hex'); account.hash = hashPassword(details.newPassword, account.salt); }
+  await writeUsers(users); return { account: publicAccount(account) };
+}
+export async function removeManagedAdmin(username: string) {
+  const users = await readUsers(), account = users.find(user => user.role === 'admin' && user.username.toLowerCase() === username.toLowerCase());
+  if (!account || !Array.isArray(account.permissions)) return { error: 'Managed admin account not found.' };
+  await writeUsers(users.filter(user => user !== account)); return { ok: true as const };
 }
 export async function createEmployeeAccount(details: { username: string; email: string; name: string; password: string }) {
   const name = details.name.trim(); const email = details.email.trim().toLowerCase();
@@ -195,4 +223,12 @@ export async function currentUser(): Promise<SessionUser | null> {
 }
 export async function isAuthenticated() { return Boolean(await currentUser()); }
 export async function isAdmin() { return (await currentUser())?.role === 'admin'; }
+export async function hasAdminPermission(permission: AdminPermission) {
+  const user = await currentUser();
+  return Boolean(user?.role === 'admin' && (user.permissions === undefined || (Array.isArray(user.permissions) && user.permissions.includes(permission))));
+}
+export async function isSuperAdmin() {
+  const user = await currentUser();
+  return Boolean(user?.role === 'admin' && user.permissions === undefined);
+}
 export async function employeeSignupEnabled() { return (await readUsers()).some(user => user.role === 'admin'); }

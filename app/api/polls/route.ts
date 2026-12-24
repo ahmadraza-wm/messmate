@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { currentUser, employeeProfiles, isAdmin } from '@/lib/auth';
+import { currentUser, employeeProfiles, hasAdminPermission } from '@/lib/auth';
 import { readData, writeData, type Poll } from '@/lib/store';
 import { sendPush } from '@/lib/push';
 
@@ -8,6 +8,7 @@ export const runtime = 'nodejs';
 export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  if (user.role === 'admin' && !(await hasAdminPermission('polls'))) return NextResponse.json({ error: 'Poll management permission required.' }, { status: 403 });
   const polls = (await readData()).polls ?? [];
   if (user.role === 'admin') {
     const profiles = await employeeProfiles();
@@ -19,7 +20,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('polls'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const body = await request.json() as Partial<Poll>;
   const question = typeof body.question === 'string' ? body.question.trim() : '';
   const options = Array.isArray(body.options) ? body.options.map(value => String(value).trim()).filter(Boolean) : [];

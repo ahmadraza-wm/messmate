@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { isAdmin } from '@/lib/auth';
+import { hasAdminPermission } from '@/lib/auth';
 import { migrateSeedIntoWorkspace } from '@/lib/store';
 
 export const runtime = 'nodejs';
 
 export async function POST() {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('settings'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   try {
     const result = await migrateSeedIntoWorkspace();
     if ('reason' in result) return NextResponse.json({ imported: false, message: 'The spreadsheet migration has already completed.' });

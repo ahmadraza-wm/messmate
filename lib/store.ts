@@ -9,7 +9,7 @@ export type PaymentReceipt = { id: string; employeeName: string; amount: number;
 export type Poll = { id: string; question: string; options: string[]; multiple: boolean; startsAt: string; endsAt: string; votes: Record<string, string[]>; createdAt: string };
 export type UserNotification = { id: string; title: string; message: string; recipient?: string; createdAt: string };
 export type StoredPushSubscription = { employeeName: string; subscription: { endpoint: string; expirationTime?: number | null; keys: { p256dh: string; auth: string } } };
-export type MessData = { employees: string[]; transactions: Transaction[]; duties: Duty[]; inactiveEmployees?: string[]; paymentDetails?: PaymentDetails; paymentReceipts?: PaymentReceipt[]; polls?: Poll[]; notifications?: UserNotification[]; pushSubscriptions?: StoredPushSubscription[] };
+export type MessData = { employees: string[]; transactions: Transaction[]; duties: Duty[]; holidayCountry?: 'IE' | 'US' | 'PK'; inactiveEmployees?: string[]; paymentDetails?: PaymentDetails; paymentReceipts?: PaymentReceipt[]; polls?: Poll[]; notifications?: UserNotification[]; pushSubscriptions?: StoredPushSubscription[] };
 const dataDir = process.env.MESSMATE_DATA_DIR || path.join(process.cwd(), 'data');
 const dataPath = path.join(dataDir, 'mess.json');
 const seedPath = path.join(process.cwd(), 'data', 'seed.json');
@@ -22,7 +22,7 @@ function normalizeWorkspace(data: Partial<MessData> | null | undefined): MessDat
     const votes = Object.fromEntries(Object.entries(rawVotes).map(([name, choices]) => [name, Array.isArray(choices) ? choices.filter((choice): choice is string => typeof choice === 'string') : typeof choices === 'string' ? [choices] : []]));
     return { ...poll, votes };
   }) : [];
-  return { employees: Array.isArray(data?.employees) ? data.employees : [], transactions: Array.isArray(data?.transactions) ? data.transactions : [], duties: Array.isArray(data?.duties) ? data.duties : [], inactiveEmployees: Array.isArray(data?.inactiveEmployees) ? data.inactiveEmployees : [], paymentDetails: data?.paymentDetails && typeof data.paymentDetails === 'object' ? data.paymentDetails : undefined, paymentReceipts: Array.isArray(data?.paymentReceipts) ? data.paymentReceipts : [], polls, notifications: Array.isArray(data?.notifications) ? data.notifications : [], pushSubscriptions: Array.isArray(data?.pushSubscriptions) ? data.pushSubscriptions : [] };
+  return { employees: Array.isArray(data?.employees) ? data.employees : [], transactions: Array.isArray(data?.transactions) ? data.transactions : [], duties: Array.isArray(data?.duties) ? data.duties : [], holidayCountry: data?.holidayCountry === 'US' || data?.holidayCountry === 'PK' ? data.holidayCountry : 'IE', inactiveEmployees: Array.isArray(data?.inactiveEmployees) ? data.inactiveEmployees : [], paymentDetails: data?.paymentDetails && typeof data.paymentDetails === 'object' ? data.paymentDetails : undefined, paymentReceipts: Array.isArray(data?.paymentReceipts) ? data.paymentReceipts : [], polls, notifications: Array.isArray(data?.notifications) ? data.notifications : [], pushSubscriptions: Array.isArray(data?.pushSubscriptions) ? data.pushSubscriptions : [] };
 }
 function hasSeedData(data: MessData) { return Boolean(data.employees.length || data.transactions.length || data.duties.length); }
 function employeeKey(name: string) { return name.trim().toLocaleLowerCase(); }

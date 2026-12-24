@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { readData, writeData, type Transaction } from '@/lib/store';
-import { isAdmin } from '@/lib/auth';
+import { hasAdminPermission } from '@/lib/auth';
 import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
 export async function POST(request: Request) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('ledger'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const body = await request.json() as Transaction;
   const data = await readData();
   if (!body.date || !body.description?.trim() || !Array.isArray(body.alloc) || body.alloc.length !== data.employees.length) return NextResponse.json({ error: 'Invalid transaction' }, { status: 400 });

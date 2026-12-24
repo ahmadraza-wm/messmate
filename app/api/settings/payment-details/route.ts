@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { isAdmin } from '@/lib/auth';
+import { hasAdminPermission } from '@/lib/auth';
 import { readData, writeData } from '@/lib/store';
 
 export const runtime = 'nodejs';
 
 export async function PATCH(request: Request) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('payments'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const body = await request.json() as {
     bankName?: string; accountTitle?: string; accountNumber?: string; iban?: string;
     instructions?: string; qrCode?: string; clearQr?: boolean;

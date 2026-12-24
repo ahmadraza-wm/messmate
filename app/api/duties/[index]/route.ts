@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { readData, writeData } from '@/lib/store';
-import { currentUser, isAdmin } from '@/lib/auth';
-import { blockedDutyDates, currentDutyCycle, dutyCycleNumber, dutyDayName, isDutyDate, nextDutyDate } from '@/lib/duty-calendar';
+import { currentUser, hasAdminPermission } from '@/lib/auth';
+import { blockedDutyDates, currentDutyCycle, dutyCycleNumber, dutyDayName, isDutyDate, isPublicHoliday, nextDutyDate } from '@/lib/duty-calendar';
 import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
@@ -29,7 +29,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ in
     catch (error) { console.error('Duty submission saved, but push delivery failed:', error); }
     return NextResponse.json({ duty: data.duties[index] });
   }
-  if (user.role !== 'admin') return NextResponse.json({ error: 'Admin sign in required' }, { status: 403 });
+  if (user.role !== 'admin' || !(await hasAdminPermission('duties'))) return NextResponse.json({ error: 'Duty management permission required.' }, { status: 403 });
   if (dutyCycleNumber(data.duties[index]) !== currentDutyCycle(data.duties)) return NextResponse.json({ error: 'Completed roster cycles are read-only.' }, { status: 409 });
   if (body.action === 'cover') {
     const coverName = body.coverName?.trim() ?? '';
@@ -65,7 +65,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ in
     const nextDuties = [];
     const holidays = blockedDutyDates(data.duties);
     for (const { duty } of dutyIndices.sort((a, b) => a.dutyIndex - b.dutyIndex)) {
-      date = nextDutyDate(date, holidays);
+      date = nextDutyDate(date, holidays, data.holidayCountry);
       nextDuties.push({ date, day: dutyDayName(date), name: duty.name, type: 'duty', note: duty.note, status: '❌ Pending', cycle: nextCycle });
     }
     data.duties.push(...nextDuties);
@@ -80,7 +80,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ in
   return NextResponse.json({ duty: data.duties[index], advanced, nextDate: advanced ? data.duties[data.duties.length - dutyIndices.length].date : undefined });
 }
 export async function PUT(request: Request, { params }: { params: Promise<{ index: string }> }) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('duties'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const index = Number((await params).index); const data = await readData();
   if (!Number.isInteger(index) || !data.duties[index]) return NextResponse.json({ error: 'Schedule item not found' }, { status: 404 });
   const body = await request.json() as { date?: string; time?: string; name?: string; type?: string; note?: string };
@@ -88,7 +88,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ inde
   const parsed = new Date(`${date}T00:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date || (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) || !['duty', 'holiday', 'public-holiday', 'leave', 'other'].includes(type) || (type === 'duty' && !data.employees.includes(name))) return NextResponse.json({ error: 'Check the date, time, event type, and selected member.' }, { status: 400 });
   const previous = data.duties[index];
-  if (type === 'duty' && blockedDutyDates(data.duties.filter((_, dutyIndex) => dutyIndex !== index)).has(date)) return NextResponse.json({ error: 'This date is marked as a holiday. Choose another duty date.' }, { status: 409 });
+  if (type === 'duty' && (blockedDutyDates(data.duties.filter((_, dutyIndex) => dutyIndex !== index)).has(date) || isPublicHoliday(date, data.holidayCountry))) return NextResponse.json({ error: 'This date is a public holiday. Choose another duty date.' }, { status: 409 });
   data.duties[index] = { date, time: time || undefined, day: new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), name: name || 'Office', type, note: body.note?.trim() ?? '', status: type === 'duty' ? (data.duties[index].status.includes('Completed') ? '✅ Completed' : '❌ Pending') : 'Scheduled', cycle: type === 'duty' ? (!previous.type || previous.type === 'duty' ? dutyCycleNumber(previous) : currentDutyCycle(data.duties)) : undefined };
   if ((!previous.type || previous.type === 'duty') && type === 'duty' && previous.date !== date) {
     let precedingDate = date;
@@ -97,7 +97,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ inde
       if (following.type && following.type !== 'duty') continue;
       if (dutyCycleNumber(following) !== dutyCycleNumber(previous)) continue;
       if (!following.date || !isDutyDate(following.date)) continue;
-      following.date = nextDutyDate(precedingDate, blockedDutyDates(data.duties));
+      following.date = nextDutyDate(precedingDate, blockedDutyDates(data.duties), data.holidayCountry);
       following.day = dutyDayName(following.date);
       precedingDate = following.date;
     }
@@ -111,7 +111,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ inde
   return NextResponse.json(updated);
 }
 export async function DELETE(_request: Request, { params }: { params: Promise<{ index: string }> }) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('duties'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const index = Number((await params).index); const data = await readData();
   if (!Number.isInteger(index) || !data.duties[index]) return NextResponse.json({ error: 'Schedule item not found' }, { status: 404 });
   data.duties.splice(index, 1); await writeData(data); return NextResponse.json({ ok: true });

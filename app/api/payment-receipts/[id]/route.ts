@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { isAdmin } from '@/lib/auth';
+import { hasAdminPermission } from '@/lib/auth';
 import { readData, writeData } from '@/lib/store';
 import { sendPush } from '@/lib/push';
 
@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, context: Context) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 403 });
+  if (!(await hasAdminPermission('payments'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 403 });
   let body: { action?: string; adminRemarks?: string };
   try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid verification action' }, { status: 400 }); }
   if (body.action !== 'verify' && body.action !== 'reject') return NextResponse.json({ error: 'Choose verify or reject' }, { status: 400 });

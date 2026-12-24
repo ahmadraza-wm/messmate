@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { readData, writeData } from '@/lib/store';
-import { isAdmin } from '@/lib/auth';
-import { blockedDutyDates, currentDutyCycle } from '@/lib/duty-calendar';
+import { hasAdminPermission } from '@/lib/auth';
+import { blockedDutyDates, currentDutyCycle, isPublicHoliday } from '@/lib/duty-calendar';
 import { sendPush } from '@/lib/push';
 
 export const runtime = 'nodejs';
 const eventTypes = ['duty', 'holiday', 'public-holiday', 'leave', 'other'];
 
 export async function POST(request: Request) {
-  if (!(await isAdmin())) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
+  if (!(await hasAdminPermission('duties'))) return NextResponse.json({ error: 'Admin sign in required' }, { status: 401 });
   const body = await request.json() as { date?: string; time?: string; name?: string; type?: string; note?: string };
   const date = body.date?.trim();
   const suppliedName = body.name?.trim() ?? '';
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   }
 
   const data = await readData();
-  if (type === 'duty' && blockedDutyDates(data.duties).has(date!)) return NextResponse.json({ error: 'This date is marked as a holiday. Choose another duty date.' }, { status: 409 });
+  if (type === 'duty' && (blockedDutyDates(data.duties).has(date!) || isPublicHoliday(date!, data.holidayCountry))) return NextResponse.json({ error: 'This date is a public holiday. Choose another duty date.' }, { status: 409 });
   if (type === 'duty' && !data.employees.includes(suppliedName)) return NextResponse.json({ error: 'Choose a member from Member Accounts' }, { status: 400 });
   const name = suppliedName || 'Office';
   const day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });

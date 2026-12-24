@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { currentUser, updateEmployeeProfile } from '@/lib/auth';
 import { readData, writeData } from '@/lib/store';
+import { publicHolidays } from '@/lib/duty-calendar';
 
 export const runtime = 'nodejs';
 export async function GET() {
@@ -15,7 +16,12 @@ export async function GET() {
   const paymentReceipts = (data.paymentReceipts ?? []).filter(receipt => receipt.employeeName.toLowerCase() === user.employeeName?.toLowerCase()).map(({ image: _image, ...receipt }) => receipt);
   const now = Date.now();
   const polls = (data.polls ?? []).map(({ votes, ...poll }) => ({ ...poll, active: Date.parse(poll.startsAt) <= now && Date.parse(poll.endsAt) > now, selected: votes?.[user.employeeName!] ?? [], counts: poll.options.map(option => Object.values(votes ?? {}).filter(choices => choices.includes(option)).length) }));
-  return NextResponse.json({ profile: { name: user.name, email: user.email }, balance: transactions.reduce((sum, tx) => sum + tx.amount, 0), transactions, duties, paymentDetails: data.paymentDetails, paymentReceipts, polls });
+  const holidayYears = [new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1, new Date().getFullYear() + 2];
+  const holidays = [
+    ...holidayYears.flatMap(year => publicHolidays(year, data.holidayCountry ?? 'IE')),
+    ...data.duties.filter(duty => (duty.type === 'holiday' || duty.type === 'public-holiday') && duty.date).map(duty => ({ date: duty.date!, name: duty.note || (duty.type === 'holiday' ? 'Office holiday' : 'Public holiday') })),
+  ];
+  return NextResponse.json({ profile: { name: user.name, email: user.email }, balance: transactions.reduce((sum, tx) => sum + tx.amount, 0), transactions, duties, holidays, paymentDetails: data.paymentDetails, paymentReceipts, polls });
 }
 
 export async function PATCH(request: Request) {
